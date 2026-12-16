@@ -12,6 +12,7 @@ import {
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { formatDate, formatTime12, todayIsoDate } from '@/lib/datetime'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
+import { useWeekendDays } from '@/lib/use-system-settings'
 import { notify } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -125,6 +126,7 @@ export function UserReviewDialog({
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
+  const weekendDays = useWeekendDays(token)
   const today = todayIsoDate()
   const monthStart = `${today.slice(0, 7)}-01`
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -192,12 +194,11 @@ export function UserReviewDialog({
     for (;;) {
       const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`
       if (iso > today) break
-      const dow = cursor.getDay() // 5 = Fri, 6 = Sat → weekend
-      if (iso < today && dow !== 5 && dow !== 6 && !present.has(iso)) out.push(iso)
+      if (iso < today && !weekendDays.includes(cursor.getDay()) && !present.has(iso)) out.push(iso)
       cursor.setDate(cursor.getDate() + 1)
     }
     return out
-  }, [user, attendanceQuery.data, monthStart, today])
+  }, [user, attendanceQuery.data, monthStart, today, weekendDays])
 
   /** Longest run of consecutive absent work days (weekends don't break it). */
   const streakDays = useMemo(() => {
@@ -206,7 +207,7 @@ export function UserReviewDialog({
       const cur = new Date(y, m - 1, d)
       do {
         cur.setDate(cur.getDate() + 1)
-      } while (cur.getDay() === 5 || cur.getDay() === 6)
+      } while (weekendDays.includes(cur.getDay()))
       return `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`
     }
     let best = 0
@@ -216,7 +217,7 @@ export function UserReviewDialog({
       if (run > best) best = run
     }
     return best
-  }, [absentDays])
+  }, [absentDays, weekendDays])
 
   const hasStreak =
     streakDays >= 7 || Boolean(user?.absentSevenConsecutiveDays)

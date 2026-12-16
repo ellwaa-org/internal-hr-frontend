@@ -2057,3 +2057,134 @@ export async function listAuditLogs(
   }
 }
 
+
+/* ---------- System settings ---------- */
+
+export interface SystemSettings {
+  /** Day of month the monthly report closes on (1–31). */
+  monthCloseDay: number
+  /** Weekly days off as JS weekday numbers (0 = Sunday … 5 = Friday, 6 = Saturday). */
+  weekendDays: number[]
+}
+
+export async function getSystemSettings(token: string): Promise<SystemSettings> {
+  const body = await request<{ data: SystemSettings }>('/settings', {}, token)
+  return body.data
+}
+
+export async function updateSystemSettings(
+  token: string,
+  input: Partial<SystemSettings>,
+): Promise<SystemSettings> {
+  const body = await request<{ data: SystemSettings }>(
+    '/settings',
+    { method: 'PUT', body: JSON.stringify(input) },
+    token,
+  )
+  return body.data
+}
+
+/* ---------- Monthly report ---------- */
+
+export type ReportDayStatus = 'present' | 'absent' | 'leave' | 'weekend' | 'upcoming' | 'not_employed'
+
+export interface ReportTask {
+  name: string
+  address: string | null
+  start: string
+  end: string | null
+  minutes: number
+}
+
+export interface ReportDay {
+  date: string
+  weekday: number
+  status: ReportDayStatus
+  isWeekend: boolean
+  officeName: string | null
+  checkIn: string | null
+  checkOut: string | null
+  secondCheckIn: string | null
+  secondCheckOut: string | null
+  stillCheckedIn: boolean
+  officeMinutes: number
+  taskMinutes: number
+  workMinutes: number
+  overtimeMinutes: number
+  isLate: boolean
+  lateMinutes: number
+  lateReason: string | null
+  lateStatus: string | null
+  isEarlyLeave: boolean
+  earlyMinutes: number
+  earlyReason: string | null
+  earlyStatus: string | null
+  isOffline: boolean
+  points: number
+  tasks: ReportTask[]
+  absenceReview: 'approved' | 'rejected' | 'pending' | null
+  absenceNote: string | null
+  leaveReason: string | null
+}
+
+export interface ReportSummary {
+  workingDays: number
+  elapsedWorkingDays: number
+  remainingWorkingDays: number
+  presentDays: number
+  weekendWorkDays: number
+  absentDays: number
+  absentExcused: number
+  absentUnexcused: number
+  absentPending: number
+  leaveDays: number
+  lateCount: number
+  lateMinutes: number
+  lateExcused: number
+  earlyCount: number
+  earlyMinutes: number
+  totalWorkMinutes: number
+  avgWorkMinutes: number
+  overtimeMinutes: number
+  taskCount: number
+  taskMinutes: number
+  offlineCount: number
+  pointsEarned: number
+  pointsSpent: number
+  pointsBalance: number
+  commitmentRate: number
+  punctualityRate: number
+}
+
+export interface MonthlyReport {
+  employee: {
+    id: number
+    fullName: string
+    employeeCode: string
+    role: string
+    isActive: boolean
+    departmentName: string | null
+    offices: string[]
+    hiredOn: string
+  }
+  period: { month: string; from: string; to: string; closeDay: number; today: string; isCurrent: boolean }
+  summary: ReportSummary
+  days: ReportDay[]
+}
+
+export async function getMonthlyReport(
+  token: string,
+  params: { userId: number; month?: string },
+): Promise<MonthlyReport> {
+  const qs = toQuery({ userId: params.userId, month: params.month })
+  const body = await request<{ data: MonthlyReport }>(`/reports/monthly${qs}`, {}, token)
+  return body.data
+}
+
+export async function exportMonthlyReportExcel(
+  token: string,
+  params: { userId: number; month: string },
+): Promise<void> {
+  const qs = toQuery({ userId: params.userId, month: params.month })
+  await downloadBinary(`/reports/monthly/excel${qs}`, token, `monthly-report-${params.month}.xlsx`)
+}

@@ -22,6 +22,7 @@ import {
 } from '@/lib/datetime'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
+import { isWeekendDay, useWeekendDays } from '@/lib/use-system-settings'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -52,9 +53,6 @@ const LEGEND_ORDER: AttendanceDayStatus[] = ['onTime', 'late', 'absent', 'earlyL
 /** Saturday-first, matching RTL Arabic calendars. */
 const WEEKDAY_LABELS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة']
 
-function isFriday(date: Date): boolean {
-  return date.getDay() === 5
-}
 
 function recordDateIso(record: AttendanceRecord): string | null {
   if (record.date) return record.date.length > 10 ? record.date.slice(0, 10) : record.date
@@ -74,13 +72,14 @@ function statusesForRecords(
   records: AttendanceRecord[],
   date: string,
   today: string,
+  weekendDays: number[],
 ): AttendanceDayStatus[] {
   const pool = pickOfficeRecords(records)
   const hasCheckIn = pool.some((record) => Boolean(record.checkInAt))
 
   if (!hasCheckIn) {
     if (date >= today) return []
-    if (isFriday(parseIsoDate(date))) return []
+    if (isWeekendDay(parseIsoDate(date), weekendDays)) return []
     return ['absent']
   }
 
@@ -96,6 +95,7 @@ function buildCycleStatus(
   from: string,
   to: string,
   today: string,
+  weekendDays: number[],
 ): Map<string, { statuses: AttendanceDayStatus[]; records: AttendanceRecord[] }> {
   const byDate = new Map<string, AttendanceRecord[]>()
   for (const record of records) {
@@ -109,7 +109,7 @@ function buildCycleStatus(
   const result = new Map<string, { statuses: AttendanceDayStatus[]; records: AttendanceRecord[] }>()
   for (const iso of eachDayIso(from, to)) {
     const dayRecords = byDate.get(iso) ?? []
-    const statuses = statusesForRecords(dayRecords, iso, today)
+    const statuses = statusesForRecords(dayRecords, iso, today, weekendDays)
     if (statuses.length > 0 || dayRecords.length > 0) {
       result.set(iso, { statuses, records: dayRecords })
     }
@@ -209,6 +209,7 @@ export function AttendanceCalendar({
     staleTime: QUERY_STALE_TIME_FREQUENT,
     queryFn: () => fetchCycleAttendance(token, user.id, cycleFrom, cycleTo),
   })
+  const weekendDays = useWeekendDays(token)
 
   useEffect(() => {
     if (cycleQuery.error) {
@@ -217,8 +218,8 @@ export function AttendanceCalendar({
   }, [cycleQuery.error])
 
   const statusByDate = useMemo(
-    () => buildCycleStatus(cycleQuery.data ?? [], cycleFrom, cycleTo, today),
-    [cycleQuery.data, cycleFrom, cycleTo, today],
+    () => buildCycleStatus(cycleQuery.data ?? [], cycleFrom, cycleTo, today, weekendDays),
+    [cycleQuery.data, cycleFrom, cycleTo, today, weekendDays],
   )
 
   const weeks = useMemo(() => buildCycleWeeks(cycleFrom, cycleTo), [cycleFrom, cycleTo])
@@ -333,7 +334,7 @@ export function AttendanceCalendar({
                 }
 
                 const date = parseIsoDate(iso)
-                const friday = isFriday(date)
+                const dayOff = isWeekendDay(date, weekendDays)
                 const info = statusByDate.get(iso)
                 const statuses = info?.statuses ?? []
                 const visible = activeStatus
@@ -356,13 +357,13 @@ export function AttendanceCalendar({
                       onClick={() => setSelectedDate(iso)}
                       className={cn(
                         'inline-flex h-8 w-8 items-center justify-center rounded-full border border-transparent text-sm font-medium transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900',
-                        friday && !isSelected && 'text-muted',
+                        dayOff && !isSelected && 'text-muted',
                         isToday && !isSelected && 'font-bold',
                         isSelected && 'bg-neutral-900 font-bold text-white hover:bg-black',
                       )}
                       aria-label={formatDate(iso)}
                       aria-pressed={isSelected}
-                      title={friday ? `${formatDate(iso)} · عطلة` : formatDate(iso)}
+                      title={dayOff ? `${formatDate(iso)} · عطلة` : formatDate(iso)}
                     >
                       {date.getDate()}
                     </button>
