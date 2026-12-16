@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarCheck,
   ChevronUp,
+  FileBarChart,
   LogOut,
   MapPin,
   RefreshCw,
@@ -28,6 +29,7 @@ import OfficesPage from '@/features/offices/OfficesPage'
 import RolesPage from '@/features/roles/RolesPage'
 import SettingsPage from '@/features/settings/SettingsPage'
 import TasksPage from '@/features/tasks/TasksPage'
+import MonthlyReportPage from '@/features/reports/MonthlyReportPage'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,6 +68,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
   attendance: CalendarCheck,
   leave: CalendarCheck,
   tasks: Briefcase,
+  reports: FileBarChart,
   roles: ShieldCheck,
   auditLogs: ScrollText,
   settings: Settings,
@@ -73,7 +76,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
   { label: 'الرئيسية', pages: ['employees', 'departments', 'offices', 'auditLogs'] },
-  { label: 'العمليات', pages: ['attendance', 'leave', 'tasks', 'settings'] },
+  { label: 'العمليات', pages: ['attendance', 'leave', 'tasks', 'reports', 'settings'] },
 ]
 
 function initialsOf(name: string): string {
@@ -446,6 +449,14 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             element={
               <RequirePermission profile={profile} page="tasks">
                 <TasksPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path={NAV_PATHS.reports}
+            element={
+              <RequirePermission profile={profile} page="reports">
+                <MonthlyReportPage token={token} onUnauthorized={handleSignOut} />
               </RequirePermission>
             }
           />
