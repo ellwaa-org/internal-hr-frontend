@@ -120,4 +120,12 @@ export const queryKeys = {
     /** Wide probe page — distinct entityType values power the module filter. */
     modules: () => [...queryKeys.auditLogs.all, 'modules'] as const,
   },
+  settings: {
+    all: ['settings'] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    monthly: (userId: number, month: string) =>
+      [...queryKeys.reports.all, 'monthly', userId, month] as const,
+  },
 }

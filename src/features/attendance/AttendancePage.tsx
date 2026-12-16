@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, ClipboardCheck, Download, Loader2, RefreshCw, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, Check, ClipboardCheck, Download, FileBarChart, Loader2, RefreshCw, X } from 'lucide-react'
 import {
   exportOfficeAttendanceExcel,
   listAttendanceUsers,
@@ -14,11 +15,12 @@ import {
   type AttendanceUserStatus,
   type DayStatus,
   type DepartmentOption,
-  type JustificationStatus,
   type OfficeOption,
 } from '@/lib/api'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
-import { formatDate, formatTime12, startOfMonthIso, todayIsoDate } from '@/lib/datetime'
+import { formatTime12, startOfMonthIso, todayIsoDate } from '@/lib/datetime'
+import { monthlyReportPath } from '@/lib/report-period'
+import { useSystemSettings } from '@/lib/use-system-settings'
 import { hasPermission } from '@/lib/permissions'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
@@ -39,6 +41,7 @@ import {
   type AttendanceCalendarUser,
 } from '@/features/attendance/AttendanceCalendar'
 import { UserReviewDialog, type ReviewDialogUser } from '@/features/employees/UserReviewDialog'
+import { AttendanceSummary, type AttendanceSummaryCounts } from '@/features/attendance/AttendanceSummary'
 import {
   FiltersBar,
   PageHeader,
@@ -62,19 +65,18 @@ const DAY_STATUS_LABELS: Record<DayStatus, string> = {
 }
 
 /** UI filter values — "present" means anyone who checked in (API has no single status for that). */
-type StatusFilter = 'all' | 'present' | 'checked_in' | 'completed' | 'absent'
+type StatusFilter = 'all' | 'present' | 'checked_in' | 'completed' | 'late' | 'early' | 'absent'
+
+/** Filters the API cannot express — applied to the fetched page in the browser. */
+const CLIENT_STATUS_FILTERS: StatusFilter[] = ['present', 'late', 'early']
 
 const STATUS_FILTER_LABELS: Record<Exclude<StatusFilter, 'all'>, string> = {
   present: 'تم الحضور',
   checked_in: 'لم ينصرف',
   completed: 'تم الانصراف',
+  late: 'متأخر',
+  early: 'انصراف مبكر',
   absent: 'غائب',
-}
-
-const JUSTIFICATION_LABELS: Record<JustificationStatus, string> = {
-  pending: 'قيد المراجعة',
-  approved: 'مقبول',
-  rejected: 'مرفوض',
 }
 
 type AttendanceRow = {
@@ -122,15 +124,6 @@ function dayStatusTone(status?: DayStatus): 'neutral' | 'success' | 'warning' | 
   return 'neutral'
 }
 
-function justificationTone(
-  status?: JustificationStatus | null,
-): 'neutral' | 'success' | 'warning' | 'danger' {
-  if (status === 'approved') return 'success'
-  if (status === 'rejected') return 'danger'
-  if (status === 'pending') return 'warning'
-  return 'neutral'
-}
-
 function pickOfficeRecords(item: AttendanceUserItem): AttendanceRecord[] {
   const officeRecords = item.attendance.filter((r) => r.type !== 'task')
   const pool = officeRecords.length > 0 ? officeRecords : item.attendance
@@ -152,6 +145,42 @@ function itemIsAbsent(item: AttendanceUserItem): boolean {
 
 function itemIsPresent(item: AttendanceUserItem): boolean {
   return !itemIsAbsent(item) && pickOfficeRecords(item).some((r) => Boolean(r.checkInAt))
+}
+
+/** Max page size the API accepts; the summary reads the whole day in one request. */
+const SUMMARY_LIMIT = 500
+
+function summarize(items: AttendanceUserItem[], total: number): AttendanceSummaryCounts {
+  const counts: AttendanceSummaryCounts = {
+    total,
+    present: 0,
+    stillIn: 0,
+    late: 0,
+    pendingLate: 0,
+    early: 0,
+    absent: 0,
+  }
+  for (const item of items) {
+    if (!itemIsPresent(item)) {
+      counts.absent += 1
+      continue
+    }
+    const records = pickOfficeRecords(item)
+    counts.present += 1
+    if (records.some((r) => r.checkInAt && !r.checkOutAt)) counts.stillIn += 1
+    if (records.some((r) => r.isLate)) counts.late += 1
+    if (
+      records.some(
+        (r) =>
+          r.isLate &&
+          Boolean(r.lateReason) &&
+          (r.lateJustificationStatus === 'pending' || r.lateJustificationStatus == null),
+      )
+    )
+      counts.pendingLate += 1
+    if (records.some((r) => r.isEarlyLeave)) counts.early += 1
+  }
+  return counts
 }
 
 function buildRows(
@@ -232,11 +261,81 @@ function resolveRowStatus(row: AttendanceRow): {
   return { label: '—', tone: 'neutral' }
 }
 
+const JUSTIFICATION_TONES: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' }> = {
+  awaiting_reason: { label: 'بانتظار السبب', tone: 'neutral' },
+  pending: { label: 'قيد المراجعة', tone: 'warning' },
+  approved: { label: 'مقبول', tone: 'success' },
+  rejected: { label: 'مرفوض', tone: 'danger' },
+}
+
+/** One late / early-leave justification: reason, then a status pill or approve/reject buttons. */
+function JustificationLine({
+  kind,
+  reason,
+  status,
+  needsReview,
+  busyKey,
+  keyPrefix,
+  onReview,
+}: {
+  kind: string
+  reason?: string | null
+  status?: string | null
+  needsReview: boolean
+  busyKey: string | null
+  keyPrefix: string
+  onReview: (next: 'approved' | 'rejected') => void
+}) {
+  const badge = status ? JUSTIFICATION_TONES[status] : reason ? JUSTIFICATION_TONES.pending : JUSTIFICATION_TONES.awaiting_reason
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <div className="min-w-0 flex-1 text-[13px] leading-snug">
+        <span className="text-muted">{kind}: </span>
+        <span className={reason ? 'text-foreground' : 'text-muted'} title={reason || undefined}>
+          {reason || 'لم يُذكر سبب'}
+        </span>
+      </div>
+      {needsReview ? (
+        <div className="flex shrink-0 gap-1">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="h-7 w-7 p-0 text-success"
+            disabled={busyKey !== null}
+            onClick={() => onReview('approved')}
+            aria-label={`قبول ${kind}`}
+            title={`قبول ${kind}`}
+          >
+            {busyKey === `${keyPrefix}-approved` ? <Loader2 className="animate-spin" /> : <Check />}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="h-7 w-7 p-0 text-red-700"
+            disabled={busyKey !== null}
+            onClick={() => onReview('rejected')}
+            aria-label={`رفض ${kind}`}
+            title={`رفض ${kind}`}
+          >
+            {busyKey === `${keyPrefix}-rejected` ? <Loader2 className="animate-spin" /> : <X />}
+          </Button>
+        </div>
+      ) : badge ? (
+        <span className="shrink-0">
+          <StatusPill tone={badge.tone}>{badge.label}</StatusPill>
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
 function apiStatusForFilter(filter: StatusFilter): AttendanceUserStatus | undefined {
   if (filter === 'checked_in') return 'checked_in'
   if (filter === 'completed') return 'completed'
   if (filter === 'absent') return 'absent'
-  // present/all: no API status — present is filtered client-side
+  // all/present/late/early: no API status — filtered client-side
   return undefined
 }
 
@@ -268,6 +367,7 @@ function AttendancePage({
   const [reviewUser, setReviewUser] = useState<ReviewDialogUser | null>(null)
   const reviewDialog = useDialogState(reviewUser)
 
+  const { monthCloseDay: closeDay } = useSystemSettings(token)
   const canExport = hasPermission(permissions, 'attendance.export')
   const canReviewJustifications = hasPermission(permissions, 'attendance.justificationManage')
 
@@ -291,7 +391,7 @@ function AttendancePage({
   }, [search])
 
   const searching = Boolean(debouncedSearch)
-  const needsClientStatusFilter = status === 'present'
+  const needsClientStatusFilter = CLIENT_STATUS_FILTERS.includes(status)
   const fetchLimit = searching || needsClientStatusFilter ? 100 : limit
   const isTodayView = from === today && to === today
   const apiStatus = apiStatusForFilter(status)
@@ -341,6 +441,46 @@ function AttendancePage({
         departmentId: departmentId === 'all' ? undefined : Number(departmentId),
       }),
   })
+
+  // Day totals for the summary cards: same day/office/department as the table,
+  // but independent of the status filter, search and pagination.
+  const summaryParams = useMemo(
+    () => ({
+      page: 1,
+      limit: SUMMARY_LIMIT,
+      today: isTodayView,
+      from,
+      to,
+      status: 'all',
+      officeId,
+      departmentId,
+      type: 'office',
+      search: '',
+    }),
+    [isTodayView, from, to, officeId, departmentId],
+  )
+
+  const summaryQuery = useQuery({
+    queryKey: queryKeys.attendance.users(summaryParams),
+    staleTime: QUERY_STALE_TIME_FREQUENT,
+    refetchInterval: QUERY_STALE_TIME_FREQUENT,
+    queryFn: () =>
+      listAttendanceUsers(token, {
+        today: isTodayView,
+        from: isTodayView ? undefined : from || undefined,
+        to: isTodayView ? undefined : to || undefined,
+        page: 1,
+        limit: SUMMARY_LIMIT,
+        type: 'office',
+        officeId: officeId === 'all' ? undefined : Number(officeId),
+        departmentId: departmentId === 'all' ? undefined : Number(departmentId),
+      }),
+  })
+
+  const summaryCounts = useMemo(
+    () => summarize(summaryQuery.data?.data ?? [], summaryQuery.data?.total ?? 0),
+    [summaryQuery.data],
+  )
 
   const officesQuery = useQuery({
     queryKey: queryKeys.offices.options(),
@@ -395,6 +535,10 @@ function AttendancePage({
   const filteredItems = useMemo(() => {
     // "تم الحضور" = anyone who checked in (API has no single status for this)
     if (status === 'present') return items.filter(itemIsPresent)
+    if (status === 'late')
+      return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isLate))
+    if (status === 'early')
+      return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isEarlyLeave))
     return items
   }, [items, status])
 
@@ -484,7 +628,7 @@ function AttendancePage({
     <PageShell>
       <PageHeader
         title="الحضور والانصراف"
-        subtitle="متابعة الحضور مع فلترة التاريخ والحالة والمكتب والإدارة والبحث بالاسم"
+        subtitle="حضور وانصراف الموظفين لليوم المحدد — اضغط على أي رقم للتصفية"
         action={
           canExport ? (
             <Button
@@ -512,6 +656,16 @@ function AttendancePage({
         description="اختر الفترة الزمنية لتصدير جدول الحضور والانصراف الكامل لجميع الأيام ضمن النطاق."
       />
 
+      <AttendanceSummary
+        counts={summaryCounts}
+        loading={summaryQuery.isLoading}
+        filter={status}
+        onFilterChange={(next) => {
+          setPage(1)
+          setStatus(next)
+        }}
+      />
+
       <FiltersBar>
         <DayPicker
           date={from}
@@ -531,28 +685,6 @@ function AttendancePage({
           placeholder="بحث باسم الموظف أو الكود..."
           aria-label="بحث باسم الموظف"
         />
-
-        <Select
-          value={status}
-          onValueChange={(value) => {
-            setPage(1)
-            setStatus(value as StatusFilter)
-          }}
-        >
-          <SelectTrigger
-            className="min-w-[150px] max-[720px]:w-full max-[720px]:min-w-0"
-            aria-label="الحالة"
-          >
-            <SelectValue placeholder="الحالة" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">كل الحالات</SelectItem>
-            <SelectItem value="present">{STATUS_FILTER_LABELS.present}</SelectItem>
-            <SelectItem value="checked_in">{STATUS_FILTER_LABELS.checked_in}</SelectItem>
-            <SelectItem value="completed">{STATUS_FILTER_LABELS.completed}</SelectItem>
-            <SelectItem value="absent">{STATUS_FILTER_LABELS.absent}</SelectItem>
-          </SelectContent>
-        </Select>
 
         <Select
           value={officeId}
@@ -600,9 +732,29 @@ function AttendancePage({
           </SelectContent>
         </Select>
 
+        {status !== 'all' ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setPage(1)
+              setStatus('all')
+            }}
+            title="إلغاء فلتر الحالة"
+          >
+            <X />
+            {STATUS_FILTER_LABELS[status]}
+          </Button>
+        ) : null}
+
         <Button
           type="button"
-          onClick={() => void attendanceQuery.refetch()} variant="secondary" className="w-10 p-0"
+          onClick={() => {
+            void attendanceQuery.refetch()
+            void summaryQuery.refetch()
+          }}
+          variant="secondary"
+          className="w-10 p-0"
           aria-label="تحديث"
           title="تحديث"
         >
@@ -625,43 +777,137 @@ function AttendancePage({
         <Table>
           <thead>
             <tr>
-              <Th className="min-w-[168px]">الموظف</Th>
-              <Th>التاريخ</Th>
+              <Th className="min-w-[200px]">الموظف</Th>
+              <Th>الحالة</Th>
               <Th>الحضور</Th>
               <Th>الانصراف</Th>
-              <Th>الحالة</Th>
-              <Th>تبرير التأخير</Th>
-              <Th>تبرير الانصراف المبكر</Th>
-              <ThActions>مراجعة</ThActions>
+              <Th className="min-w-[240px]">التبريرات</Th>
+              <ThActions>
+                <span className="sr-only">إجراءات</span>
+              </ThActions>
             </tr>
           </thead>
           <tbody>
             {loading && rows.length === 0 ? (
-              <TableMessage colSpan={8}>
+              <TableMessage colSpan={6}>
                 <Loader2 className="me-2 inline-block animate-spin align-[-3px]" />
                 جارٍ تحميل السجلات...
               </TableMessage>
             ) : rows.length === 0 ? (
-              <TableMessage colSpan={8}>لا توجد سجلات حضور</TableMessage>
+              <TableMessage colSpan={6}>لا توجد سجلات حضور</TableMessage>
             ) : (
               rows.map((row) => {
                 const record = row.record
                 const rowStatus = resolveRowStatus(row)
+                const meta = [row.employeeCode, row.officeName, row.departmentName].filter(Boolean).join(' · ')
                 return (
                   <Tr key={row.key}>
-                    <Td className="min-w-[168px] max-w-[240px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="block min-w-0 truncate font-semibold text-foreground" title={row.employeeName}>
+                    <Td className="min-w-[200px] max-w-[280px]">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate font-semibold text-foreground" title={row.employeeName}>
                           {row.employeeName}
                         </span>
+                        {meta ? (
+                          <span className="truncate text-xs text-muted" title={meta}>
+                            {meta}
+                          </span>
+                        ) : null}
+                      </div>
+                    </Td>
+                    <Td>
+                      <StatusPill tone={rowStatus.tone}>{rowStatus.label}</StatusPill>
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      {!record?.checkInAt ? (
+                        <span className="text-muted">—</span>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="tabular-nums">{formatTime(record.checkInAt)}</span>
+                          {record.isLate ? <StatusPill tone="warning">متأخر</StatusPill> : null}
+                        </div>
+                      )}
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      {!record?.checkInAt ? (
+                        <span className="text-muted">—</span>
+                      ) : record.checkOutAt ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="tabular-nums">{formatTime(record.checkOutAt)}</span>
+                          {record.isEarlyLeave ? <StatusPill tone="warning">مبكر</StatusPill> : null}
+                        </div>
+                      ) : (
+                        <span className="text-muted">لم ينصرف</span>
+                      )}
+                    </Td>
+                    <Td className="min-w-[240px] max-w-[340px]">
+                      {record && (record.isLate || record.lateReason || record.isEarlyLeave || record.earlyLeaveReason) ? (
+                        <div className="flex flex-col gap-1.5">
+                          {record.isLate || record.lateReason ? (
+                            <JustificationLine
+                              kind="تأخير"
+                              reason={record.lateReason}
+                              status={record.lateJustificationStatus}
+                              needsReview={canReviewJustifications && needsLateReview(record)}
+                              busyKey={busyId}
+                              keyPrefix={`${record.id}-late`}
+                              onReview={(next) => void review(record, 'late', next)}
+                            />
+                          ) : null}
+                          {record.isEarlyLeave || record.earlyLeaveReason ? (
+                            <JustificationLine
+                              kind="انصراف مبكر"
+                              reason={record.earlyLeaveReason}
+                              status={record.earlyLeaveJustificationStatus}
+                              needsReview={canReviewJustifications && needsEarlyReview(record)}
+                              busyKey={busyId}
+                              keyPrefix={`${record.id}-early`}
+                              onReview={(next) => void review(record, 'early', next)}
+                            />
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </Td>
+                    <TdActions>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          asChild
+                          variant="secondary"
+                          size="sm"
+                          className="h-8 gap-1.5 px-2.5"
+                          title="التقرير الشهري"
+                        >
+                          <Link to={monthlyReportPath(row.userId, row.date, closeDay)}>
+                            <FileBarChart />
+                            التقرير
+                          </Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 p-0"
+                          aria-label={`عرض تقويم ${row.employeeName}`}
+                          title="تقويم الحضور"
+                          onClick={() =>
+                            setSelectedUser({
+                              id: row.userId,
+                              name: row.employeeName,
+                              employeeCode: row.employeeCode,
+                            })
+                          }
+                        >
+                          <CalendarDays />
+                        </Button>
                         {canReviewJustifications ? (
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 w-7 shrink-0 p-0"
-                            aria-label={`قبول/رفض الغياب والتأخير والانصراف المبكر لـ ${row.employeeName}`}
-                            title="قبول/رفض الغياب والتأخير والانصراف المبكر"
+                            className="h-8 w-8 p-0"
+                            aria-label={`مراجعة الغياب والتأخير لـ ${row.employeeName}`}
+                            title="مراجعة الغياب والتأخير والانصراف المبكر"
                             onClick={() =>
                               setReviewUser({
                                 id: row.userId,
@@ -673,171 +919,7 @@ function AttendancePage({
                             <ClipboardCheck />
                           </Button>
                         ) : null}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 shrink-0 p-0"
-                          aria-label={`عرض تقويم ${row.employeeName}`}
-                          title="عرض التقويم"
-                          onClick={() =>
-                            setSelectedUser({
-                              id: row.userId,
-                              name: row.employeeName,
-                              employeeCode: row.employeeCode,
-                            })
-                          }
-                        >
-                          <CalendarDays />
-                        </Button>
                       </div>
-                    </Td>
-                    <Td className="whitespace-nowrap text-muted">{formatDate(row.date)}</Td>
-                    <Td>
-                      {row.isAbsent || !record ? (
-                        <span className="text-muted">—</span>
-                      ) : (
-                        <div className="flex flex-col gap-1">
-                          <span className="tabular-nums">{formatTime(record.checkInAt)}</span>
-                          {record.isLate && <StatusPill tone="warning">متأخر</StatusPill>}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      {row.isAbsent || !record ? (
-                        <span className="text-muted">—</span>
-                      ) : (
-                        <div className="flex flex-col gap-1">
-                          <span className="tabular-nums">{formatTime(record.checkOutAt)}</span>
-                          {record.isEarlyLeave && (
-                            <StatusPill tone="warning">انصراف مبكر</StatusPill>
-                          )}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      <StatusPill tone={rowStatus.tone}>{rowStatus.label}</StatusPill>
-                    </Td>
-                    <Td>
-                      {!record ? (
-                        <span className="text-muted">—</span>
-                      ) : (
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <span
-                            className="line-clamp-2 leading-[1.35] text-muted"
-                            title={record.lateReason || undefined}
-                          >
-                            {record.lateReason || '—'}
-                          </span>
-                          {record.lateJustificationStatus && (
-                            <StatusPill
-                              tone={justificationTone(record.lateJustificationStatus)}
-                            >
-                              {JUSTIFICATION_LABELS[record.lateJustificationStatus]}
-                            </StatusPill>
-                          )}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      {!record ? (
-                        <span className="text-muted">—</span>
-                      ) : (
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <span
-                            className="line-clamp-2 leading-[1.35] text-muted"
-                            title={record.earlyLeaveReason || undefined}
-                          >
-                            {record.earlyLeaveReason || '—'}
-                          </span>
-                          {record.earlyLeaveJustificationStatus && (
-                            <StatusPill
-                              tone={justificationTone(record.earlyLeaveJustificationStatus)}
-                            >
-                              {JUSTIFICATION_LABELS[record.earlyLeaveJustificationStatus]}
-                            </StatusPill>
-                          )}
-                        </div>
-                      )}
-                    </Td>
-                    <TdActions>
-                      {!record || !canReviewJustifications ? (
-                        <span className="text-muted">—</span>
-                      ) : (
-                        <div className="flex flex-col gap-1.5">
-                          {needsLateReview(record) && (
-                            <div className="flex gap-1.5">
-                              <Button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void review(record, 'late', 'approved')}
-                                variant="primary"
-                                size="sm"
-                                title="موافقة على التأخير"
-                              >
-                                {busyId === `${record.id}-late-approved` ? (
-                                  <Loader2 className="animate-spin" />
-                                ) : (
-                                  <Check />
-                                )}
-                                تأخير
-                              </Button>
-                              <Button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void review(record, 'late', 'rejected')}
-                                variant="danger"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                title="رفض التأخير"
-                              >
-                                {busyId === `${record.id}-late-rejected` ? (
-                                  <Loader2 className="animate-spin" />
-                                ) : (
-                                  <X />
-                                )}
-                              </Button>
-                            </div>
-                          )}
-                          {needsEarlyReview(record) && (
-                            <div className="flex gap-1.5">
-                              <Button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void review(record, 'early', 'approved')}
-                                variant="primary"
-                                size="sm"
-                                title="موافقة على الانصراف المبكر"
-                              >
-                                {busyId === `${record.id}-early-approved` ? (
-                                  <Loader2 className="animate-spin" />
-                                ) : (
-                                  <Check />
-                                )}
-                                مبكر
-                              </Button>
-                              <Button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void review(record, 'early', 'rejected')}
-                                variant="danger"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                title="رفض الانصراف المبكر"
-                              >
-                                {busyId === `${record.id}-early-rejected` ? (
-                                  <Loader2 className="animate-spin" />
-                                ) : (
-                                  <X />
-                                )}
-                              </Button>
-                            </div>
-                          )}
-                          {!needsLateReview(record) && !needsEarlyReview(record) && (
-                            <span className="text-muted">—</span>
-                          )}
-                        </div>
-                      )}
                     </TdActions>
                   </Tr>
                 )

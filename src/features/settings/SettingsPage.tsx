@@ -1,8 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Eye, EyeOff, KeyRound, Loader2, RotateCcw, Save, Shield, UserRound } from 'lucide-react'
-import { changePassword, getProfile, updateOwnProfile, type Profile } from '@/lib/api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarCog, Eye, EyeOff, KeyRound, Loader2, RotateCcw, Save, Shield, UserRound } from 'lucide-react'
+import {
+  changePassword,
+  getProfile,
+  getSystemSettings,
+  updateOwnProfile,
+  updateSystemSettings,
+  type Profile,
+} from '@/lib/api'
+import { queryKeys } from '@/lib/query-client'
 import { errorMessageFromUnknown, isForbiddenError, isUnauthorizedError } from '@/lib/errors'
-import { roleLabel } from '@/lib/permissions'
+import { hasPermission, roleLabel } from '@/lib/permissions'
 import { changePasswordSchema, updateUserSchema, zodErrorMessage } from '@/lib/schemas'
 import { notify } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -129,6 +138,172 @@ function FormError({ message }: { message: string | null }) {
     <p className="m-0 rounded-[10px] border border-red-200 bg-danger-soft px-3 py-2.5 text-sm text-red-700">
       {message}
     </p>
+  )
+}
+
+/** JS weekday index (0 = Sunday) → Arabic name; WEEK_ORDER is Saturday-first. */
+const WEEKDAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
+const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5]
+
+const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+
+/** Example period for a close day, using the current month: "29 نوفمبر – 28 ديسمبر". */
+function examplePeriod(closeDay: number): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = now.getMonth() // 0-based
+  const dim = (yy: number, mm: number) => new Date(yy, mm + 1, 0).getDate()
+  const end = Math.min(closeDay, dim(y, m))
+  const prevEnd = Math.min(closeDay, dim(y, m - 1))
+  const start = new Date(y, m - 1, prevEnd + 1)
+  return `${start.getDate()} ${MONTH_NAMES[start.getMonth()]} – ${end} ${MONTH_NAMES[m]}`
+}
+
+function SystemSettingsCard({ token, onUnauthorized }: { token: string; onUnauthorized: () => void }) {
+  const queryClient = useQueryClient()
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.settings.all,
+    queryFn: () => getSystemSettings(token),
+  })
+  const saved = settingsQuery.data?.monthCloseDay
+  const savedWeekend = settingsQuery.data?.weekendDays
+  // null = untouched: inputs show the saved values until the user edits them.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [weekendDraft, setWeekendDraft] = useState<number[] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const closeDay = draft ?? (saved !== undefined ? String(saved) : '')
+  const weekend = weekendDraft ?? savedWeekend ?? []
+  const toggleDay = (dow: number) =>
+    setWeekendDraft(
+      weekend.includes(dow) ? weekend.filter((d) => d !== dow) : [...weekend, dow].sort(),
+    )
+
+  const parsed = Number(closeDay)
+  const closeDayValid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 31
+  const weekendValid = weekend.length < 7
+  const valid = closeDayValid && weekendValid
+  const closeDayChanged = saved !== undefined && parsed !== saved
+  const weekendChanged =
+    savedWeekend !== undefined && [...weekend].sort().join() !== [...savedWeekend].sort().join()
+  const dirty = valid && (closeDayChanged || weekendChanged)
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!closeDayValid) {
+      setError('أدخل يوماً بين 1 و 31')
+      return
+    }
+    if (!weekendValid) {
+      setError('يجب أن يبقى يوم عمل واحد على الأقل')
+      return
+    }
+    setError(null)
+    setSaving(true)
+    try {
+      const next = await updateSystemSettings(token, {
+        ...(closeDayChanged ? { monthCloseDay: parsed } : {}),
+        ...(weekendChanged ? { weekendDays: weekend } : {}),
+      })
+      queryClient.setQueryData(queryKeys.settings.all, next)
+      setDraft(null)
+      setWeekendDraft(null)
+      // Day-off rules change absences, streaks and reports everywhere.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.reports.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.attendance.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
+      ])
+      notify.success('تم حفظ إعدادات النظام')
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        onUnauthorized()
+        return
+      }
+      if (!isForbiddenError(err)) setError(errorMessageFromUnknown(err, 'تعذر حفظ الإعدادات'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="min-w-0">
+      <SettingsCard
+        icon={<CalendarCog className="h-5 w-5" />}
+        title="إعدادات النظام"
+        description="إعدادات عامة تنطبق على جميع الموظفين والتقارير."
+        footer={
+          <Button type="submit" variant="primary" disabled={saving || !dirty} fullOnMobile>
+            {saving ? <Loader2 className="animate-spin" /> : <Save />}
+            {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+          </Button>
+        }
+      >
+        <div className="grid max-w-md grid-cols-1 gap-3.5">
+          <FieldLabel htmlFor="settings-month-close-day" label="يوم إغلاق الشهر" hint="الافتراضي 28">
+            <Input
+              id="settings-month-close-day"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={31}
+              value={closeDay}
+              onChange={(e) => setDraft(e.target.value)}
+              disabled={settingsQuery.isLoading || saving}
+              className="tabular-nums"
+            />
+          </FieldLabel>
+          <p className="m-0 text-[13px] leading-relaxed text-muted">
+            يُحسب التقرير الشهري من اليوم التالي لهذا التاريخ في الشهر السابق حتى هذا اليوم.
+            {closeDayValid ? (
+              <>
+                {' '}
+                مثال: <span className="font-medium text-foreground">{examplePeriod(parsed)}</span>.
+              </>
+            ) : null}{' '}
+            إذا كان الشهر أقصر يُستخدم آخر يوم فيه.
+          </p>
+        </div>
+
+        <div className="mt-5 flex flex-col gap-2 border-t border-border pt-5">
+          <span className="flex items-baseline justify-between gap-2 text-[13px]">
+            <span className="font-medium text-foreground">أيام العطلة الأسبوعية</span>
+            <span className="text-xs text-muted">الافتراضي الجمعة</span>
+          </span>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="أيام العطلة الأسبوعية">
+            {WEEK_ORDER.map((dow) => {
+              const on = weekend.includes(dow)
+              return (
+                <button
+                  key={dow}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={settingsQuery.isLoading || saving}
+                  onClick={() => toggleDay(dow)}
+                  className={cn(
+                    'h-9 cursor-pointer rounded-[10px] border px-3.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+                    on
+                      ? 'border-foreground bg-foreground font-semibold text-white'
+                      : 'border-border bg-white text-foreground hover:bg-hover',
+                  )}
+                >
+                  {WEEKDAY_NAMES[dow]}
+                </button>
+              )
+            })}
+          </div>
+          <p className="m-0 text-[13px] leading-relaxed text-muted">
+            {weekend.length
+              ? `أيام العطلة: ${WEEK_ORDER.filter((d) => weekend.includes(d)).map((d) => WEEKDAY_NAMES[d]).join('، ')}. `
+              : 'لا توجد أيام عطلة — كل الأيام أيام عمل. '}
+            لا يُحتسب الغياب في أيام العطلة، ولا تقطع سلسلة الغياب المتتالي.
+          </p>
+        </div>
+        <div className="mt-4">
+          <FormError message={error} />
+        </div>
+      </SettingsCard>
+    </form>
   )
 }
 
@@ -491,6 +666,10 @@ function SettingsPage({
           </SettingsCard>
         </form>
       </div>
+
+      {hasPermission(profile, 'settings.update') ? (
+        <SystemSettingsCard token={token} onUnauthorized={onUnauthorized} />
+      ) : null}
     </PageShell>
   )
 }
