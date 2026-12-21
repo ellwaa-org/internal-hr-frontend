@@ -23,6 +23,11 @@ const STATUS_MESSAGES: Record<number, string> = {
 }
 
 const MESSAGE_MAP: Array<[RegExp, string]> = [
+  [/account manager could not be reached/i, 'تعذر الاتصال بمدير الحسابات، ولم يتم حفظ أي تغيير. حاول بعد قليل.'],
+  [/move this department|department.*(has|have|still).*(member|user|employee)/i, 'انقل موظفي الإدارة إلى إدارة أخرى أولاً ثم احذفها.'],
+  [/department.*(already exists|already in use)/i, 'توجد إدارة أخرى بهذا الاسم.'],
+  [/department admin must be/i, 'مسؤول الإدارة يجب أن يكون موظفاً حسابه نشط.'],
+  [/at least one department/i, 'اختر إدارة واحدة على الأقل للموظف.'],
   [/unauthorized|401/i, 'انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.'],
   [/forbidden|403|do not have permission|permission denied|insufficient permissions?/i, 'لا تملك صلاحية تنفيذ هذا الإجراء.'],
   [/not found|404/i, 'العنصر المطلوب غير موجود.'],

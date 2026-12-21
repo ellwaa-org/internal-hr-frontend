@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createLeaveRequest, listLeaveRequests, reviewLeaveRequest, type LeaveRequest } from '@/lib/api'
 import { ApiError } from '@/lib/errors'
 
-export default function LeavePage({ token, permissions, role }: { token: string; permissions: string[]; role: string }) {
+export default function LeavePage({ token, permissions, role, managesDepartments }: { token: string; permissions: string[]; role: string; managesDepartments: boolean }) {
   const canReview = role === 'ADMIN'
-  const canViewAll = canReview || role === 'HR'
+  const canViewAll = canReview || role === 'HR' || managesDepartments
   const canSubmitForOthers = permissions.includes('attendance.justificationManage')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -34,7 +34,7 @@ export default function LeavePage({ token, permissions, role }: { token: string;
   const rows = (data: LeaveRequest[], showEmployee: boolean, allowReview: boolean) => data.length === 0
     ? <p className="py-4 text-sm text-slate-500">لا توجد طلبات.</p>
     : <ul className="divide-y">{data.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-      <div><p className="font-semibold">{row.startDate} — {row.endDate}</p><p className="mt-1 text-slate-500">{row.reason} {showEmployee && `· رقم الموظف ${row.userId}`}</p></div>
+      <div><p className="font-semibold">{row.startDate} — {row.endDate}</p><p className="mt-1 text-slate-500">{row.reason} {showEmployee && `· ${row.employeeName ?? `رقم الموظف ${row.userId}`}`}</p></div>
       <div className="flex items-center gap-2"><span>{row.status === 'approved' ? 'معتمدة' : row.status === 'rejected' ? 'مرفوضة' : 'قيد المراجعة'}</span>{allowReview && row.status === 'pending' && <><button type="button" disabled={busy} onClick={() => review(row.id, 'approved')} className="rounded border px-3 py-1">موافقة</button><button type="button" disabled={busy} onClick={() => review(row.id, 'rejected')} className="rounded border px-3 py-1">رفض</button></>}</div>
     </li>)}</ul>
   return <div className="mx-auto max-w-5xl space-y-5 p-4" dir="rtl">

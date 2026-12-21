@@ -22,7 +22,11 @@ import {
   listAttendanceParamsSchema,
   listAttendanceUsersParamsSchema,
   listAuditLogsParamsSchema,
+  createDepartmentSchema,
+  departmentRecordSchema,
   listDepartmentsParamsSchema,
+  unassignedPersonSchema,
+  updateDepartmentSchema,
   listOfficesParamsSchema,
   listRolesParamsSchema,
   listUsersParamsSchema,
@@ -78,6 +82,7 @@ import {
   type RoleOption,
   type RoleRecord,
   type SecurityLogAttempt,
+  type UnassignedPerson,
   type UpdateDepartmentInput,
   type UpdateOfficeInput,
   type UpdateUserInput,
@@ -131,6 +136,7 @@ export type {
   RoleOption,
   RoleRecord,
   SecurityLogAttempt,
+  UnassignedPerson,
   UpdateDepartmentInput,
   UpdateOfficeInput,
   UpdateUserInput,
@@ -401,6 +407,8 @@ async function request<T>(
 export interface LeaveRequest {
   id: number
   userId: number
+  /** Only on the list of everyone's requests. */
+  employeeName?: string
   startDate: string
   endDate: string
   reason: string
@@ -576,6 +584,7 @@ export async function getProfile(token: string): Promise<Profile> {
     isActive: user.isActive,
     bio: user.bio ?? null,
     departmentId: user.departmentId ?? null,
+    managedDepartments: user.managedDepartments,
     officeId: user.officeId ?? null,
     officeIds: user.officeIds,
     offices: user.offices,
@@ -620,6 +629,10 @@ function asNestedOption(
     id: Number(d.id),
     name: String(d.name ?? ''),
   }
+}
+
+function asOptionList(raw: unknown): { id: number; name: string }[] {
+  return Array.isArray(raw) ? raw.map(asNestedOption).filter((item) => item !== null) : []
 }
 
 /** Permissions are returned by auth endpoints as string[]; unknown shapes → []. */
@@ -676,6 +689,8 @@ function asUserRecord(raw: Record<string, unknown>): UserRecord {
         ? department?.id ?? null
         : Number(raw.departmentId),
     department,
+    departments: asOptionList(raw.departments),
+    managedDepartments: asOptionList(raw.managedDepartments),
     officeId:
       raw.officeId === null || raw.officeId === undefined
         ? office?.id ?? officeIds[0] ?? null
@@ -822,22 +837,7 @@ function normalizePaginated<T>(
 }
 
 function asDepartmentRecord(raw: Record<string, unknown>): DepartmentRecord {
-  const users = Array.isArray(raw.users)
-    ? (raw.users as Record<string, unknown>[]).map(asUserRecord)
-    : undefined
-  return {
-    id: Number(raw.id),
-    name: String(raw.name ?? ''),
-    users,
-    usersCount:
-      raw.usersCount !== undefined
-        ? Number(raw.usersCount)
-        : users
-          ? users.length
-          : undefined,
-    createdAt: raw.createdAt as string | undefined,
-    updatedAt: raw.updatedAt as string | undefined,
-  }
+  return departmentRecordSchema.parse(raw)
 }
 
 function asOfficeRecord(raw: Record<string, unknown>): OfficeRecord {
@@ -1398,6 +1398,7 @@ export async function listDepartments(
     page,
     limit,
     search: validated.search,
+    withoutAdmin: validated.withoutAdmin || undefined,
   })
   const body = await request<unknown>(`/department${qs}`, {}, token)
   return normalizePaginated(
@@ -1407,6 +1408,53 @@ export async function listDepartments(
     ['data', 'departments', 'items', 'results'],
     asDepartmentRecord,
   )
+}
+
+export function createDepartment(token: string, input: CreateDepartmentInput): Promise<unknown> {
+  const payload = parseOrThrow(createDepartmentSchema, input)
+  return request('/department', { method: 'POST', body: JSON.stringify(payload) }, token)
+}
+
+export function updateDepartment(token: string, id: number, input: UpdateDepartmentInput): Promise<unknown> {
+  const payload = parseOrThrow(updateDepartmentSchema, input)
+  return request(`/department/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token)
+}
+
+export function deleteDepartment(token: string, id: number): Promise<unknown> {
+  return request(`/department/${id}`, { method: 'DELETE' }, token)
+}
+
+/** Active people without a department. `complete` is false when only HR's own list could be read. */
+export async function listUnassignedPeople(token: string): Promise<{ data: UnassignedPerson[]; complete: boolean }> {
+  const body = await request<{ data: unknown[]; complete: boolean }>('/department/unassigned', {}, token)
+  return { data: body.data.map((row) => unassignedPersonSchema.parse(row)), complete: body.complete }
+}
+
+export function setPersonDepartments(token: string, person: UnassignedPerson, departmentIds: number[]): Promise<unknown> {
+  const who = person.userId !== null ? { userId: person.userId } : { centralUserId: person.centralUserId }
+  return request('/department/membership', { method: 'PUT', body: JSON.stringify({ ...who, departmentIds }) }, token)
+}
+
+/** Everyone in the company, for pickers (the API gives at most 100 at a time). */
+export async function listAllUsers(token: string): Promise<UserRecord[]> {
+  const first = await listUsers(token, { page: 1, limit: 100, isActive: true })
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) =>
+      listUsers(token, { page: index + 2, limit: 100, isActive: true }),
+    ),
+  )
+  return [first, ...rest].flatMap((page) => page.data)
+}
+
+/** Every department, each one followed by its sub-departments. */
+export async function listAllDepartments(token: string): Promise<DepartmentRecord[]> {
+  const first = await listDepartments(token, { page: 1, limit: 100 })
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) =>
+      listDepartments(token, { page: index + 2, limit: 100 }),
+    ),
+  )
+  return [first, ...rest].flatMap((page) => page.data)
 }
 
 /** Flat options list for selects (fetches a large page). */

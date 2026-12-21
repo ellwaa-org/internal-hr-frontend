@@ -325,6 +325,7 @@ function TasksPage({
     queryKey: queryKeys.offices.options(),
     staleTime: QUERY_STALE_TIME_FREQUENT,
     refetchInterval: QUERY_STALE_TIME_FREQUENT,
+    enabled: hasPermission(permissions, 'office.read'),
     queryFn: () => listOfficeOptions(token, { limit: 100 }),
   })
 

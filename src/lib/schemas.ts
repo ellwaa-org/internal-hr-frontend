@@ -28,6 +28,10 @@ export const loginSchema = z.object({
   deviceId: z.string().min(1, 'معرّف الجهاز مطلوب.'),
 })
 
+export const departmentIdsSchema = z
+  .array(z.number().int().positive())
+  .min(1, 'اختر إدارة واحدة على الأقل للموظف.')
+
 export const registerUserSchema = z.object({
   fullName: z
     .string()
@@ -57,10 +61,7 @@ export const registerUserSchema = z.object({
     ])
     .optional()
     .transform((v) => (v === '' || v === undefined ? null : v)),
-  departmentId: z
-    .union([z.number().int().positive(), z.null()])
-    .optional()
-    .nullable(),
+  departmentIds: departmentIdsSchema,
   officeId: z.union([z.number().int().positive(), z.null()]).optional().nullable(),
   officeIds: z.array(z.number().int().positive()).optional(),
   bio: bioFieldSchema,
@@ -124,7 +125,7 @@ export const updateUserSchema = z.object({
     .int('النقاط يجب أن تكون عدداً صحيحاً.')
     .min(0, 'النقاط لا يمكن أن تكون سالبة.')
     .optional(),
-  departmentId: z.union([z.number().int().positive(), z.null()]).optional().nullable(),
+  departmentIds: departmentIdsSchema.optional(),
   officeId: z.union([z.number().int().positive(), z.null()]).optional().nullable(),
   officeIds: z.array(z.number().int().positive()).optional(),
   isActive: z.boolean().optional(),
@@ -245,15 +246,19 @@ export const createDepartmentSchema = z.object({
     .string()
     .trim()
     .min(1, 'اسم الإدارة مطلوب.')
-    .max(100, 'اسم الإدارة طويل جداً.'),
+    .max(120, 'اسم الإدارة طويل جداً.')
+    .refine((name) => !name.includes(','), 'اسم الإدارة لا يمكن أن يحتوي على فاصلة إنجليزية (,).'),
+  parentId: z.number().int().positive().nullable().optional(),
+  adminUserId: z.number({ error: 'اختر مسؤول الإدارة.' }).int().positive('اختر مسؤول الإدارة.'),
 })
 
-export const updateDepartmentSchema = createDepartmentSchema
+export const updateDepartmentSchema = createDepartmentSchema.omit({ parentId: true }).partial()
 
 export const listDepartmentsParamsSchema = z.object({
   page: z.number().int().positive().optional(),
   limit: z.number().int().positive().max(100).optional(),
   search: z.string().trim().optional(),
+  withoutAdmin: z.boolean().optional(),
 })
 
 const timeStringSchema = z
@@ -343,7 +348,7 @@ export const listAttendanceUsersParamsSchema = z.object({
   absentTo: z.string().optional(),
   hasAbsent: z.boolean().optional(),
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
   today: z.boolean().optional(),
 })
 
@@ -437,6 +442,10 @@ export const userRecordSchema = z.object({
   bio: z.string().nullable().optional(),
   departmentId: z.number().nullable().optional(),
   department: departmentOptionSchema.nullable().optional(),
+  /** Every department they belong to; `department` is the main one. */
+  departments: z.array(departmentOptionSchema).optional(),
+  /** Departments they run (profile only). */
+  managedDepartments: z.array(departmentOptionSchema).optional(),
   officeId: z.number().nullable().optional(),
   office: officeOptionSchema.nullable().optional(),
   officeIds: z.array(z.number()).optional(),
@@ -471,10 +480,20 @@ export const userRecordSchema = z.object({
 export const departmentRecordSchema = z.object({
   id: z.number(),
   name: z.string(),
-  users: z.array(userRecordSchema).optional(),
-  usersCount: z.number().optional(),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
+  parentId: z.number().nullable(),
+  parentName: z.string().nullable(),
+  admin: z
+    .object({ id: z.number(), fullName: z.string(), employeeCode: z.string(), isActive: z.boolean() })
+    .nullable(),
+  usersCount: z.number(),
+})
+
+/** Someone with no department. `userId` is null until they first open HR. */
+export const unassignedPersonSchema = z.object({
+  userId: z.number().nullable(),
+  centralUserId: z.string().nullable(),
+  fullName: z.string(),
+  employeeCode: z.string().nullable(),
 })
 
 export const officeRecordSchema = z.object({
@@ -720,6 +739,7 @@ export type OfficeOption = z.infer<typeof officeOptionSchema>
 export type CreateDepartmentInput = z.infer<typeof createDepartmentSchema>
 export type UpdateDepartmentInput = z.infer<typeof updateDepartmentSchema>
 export type ListDepartmentsParams = z.infer<typeof listDepartmentsParamsSchema>
+export type UnassignedPerson = z.infer<typeof unassignedPersonSchema>
 export type DepartmentRecord = z.infer<typeof departmentRecordSchema>
 export type PaginatedDepartments = z.infer<typeof paginatedDepartmentsSchema>
 export type CreateOfficeInput = z.infer<typeof createOfficeSchema>

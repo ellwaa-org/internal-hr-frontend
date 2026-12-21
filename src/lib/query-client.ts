@@ -29,6 +29,7 @@ export const queryKeys = {
       search: string
       role: string
       status: string
+      department?: string
       absentStreak?: number
     }) => [...queryKeys.users.all, 'list', params] as const,
     directory: (params?: { limit?: number; role?: string; search?: string }) =>
@@ -36,9 +37,11 @@ export const queryKeys = {
   },
   departments: {
     all: ['departments'] as const,
-    list: (params: { page: number; limit: number; search: string }) =>
+    list: (params: { page: number; limit: number; search: string; withoutAdmin?: boolean }) =>
       [...queryKeys.departments.all, 'list', params] as const,
     options: () => [...queryKeys.departments.all, 'options'] as const,
+    tree: () => [...queryKeys.departments.all, 'tree'] as const,
+    unassigned: () => [...queryKeys.departments.all, 'unassigned'] as const,
     users: (departmentId: number, params?: { page?: number; search?: string }) =>
       [...queryKeys.departments.all, 'users', departmentId, params ?? {}] as const,
   },

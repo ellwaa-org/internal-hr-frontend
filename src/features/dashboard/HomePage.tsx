@@ -145,6 +145,11 @@ function UserFooter({
         <div className="flex flex-col gap-0.5 px-2.5 pt-1 pb-2.5">
           <span className="text-sm font-semibold text-foreground">{name}</span>
           {role && <span className="text-xs text-muted">{role}</span>}
+          {!!profile?.managedDepartments?.length && (
+            <span className="text-xs text-muted">
+              مسؤول إدارة: {profile.managedDepartments.map(({ name }) => name).join('، ')}
+            </span>
+          )}
           {profile && <span className="text-xs text-muted">كود الموظف: {profile.employeeCode}</span>}
           {profile && profile.points > 0 && (
             <span className="text-xs text-muted">النقاط: {profile.points}</span>
@@ -396,6 +401,8 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
     return <DashboardAccessDeniedScreen onSignOut={handleSignOut} />
   }
 
+  const managedDepartments = profile.managedDepartments ?? []
+  const managesDepartments = managedDepartments.length > 0
   const homePath = NAV_PATHS[firstAllowedPage(profile)]
 
   return (
@@ -415,7 +422,12 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             path={NAV_PATHS.employees}
             element={
               <RequirePermission profile={profile} page="employees">
-                <EmployeesPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+                <EmployeesPage
+                  token={token}
+                  permissions={profile.permissions}
+                  managedDepartments={managedDepartments}
+                  onUnauthorized={handleSignOut}
+                />
               </RequirePermission>
             }
           />
@@ -443,7 +455,7 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
               </RequirePermission>
             }
           />
-          <Route path={NAV_PATHS.leave} element={<RequirePermission profile={profile} page="leave"><LeavePage token={token} permissions={profile.permissions} role={profile.role} /></RequirePermission>} />
+          <Route path={NAV_PATHS.leave} element={<RequirePermission profile={profile} page="leave"><LeavePage token={token} permissions={profile.permissions} role={profile.role} managesDepartments={managesDepartments} /></RequirePermission>} />
           <Route
             path={NAV_PATHS.tasks}
             element={

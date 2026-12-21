@@ -1,5 +1,7 @@
 import { hasAnyPermission, type Permission, type PermissionHolder } from './permissions'
 
+type NavUser = PermissionHolder & { managedDepartments?: unknown[] }
+
 export const NAV_PAGES = [
   'employees',
   'departments',
@@ -58,6 +60,9 @@ export const NAV_PERMISSIONS: Record<NavPage, readonly Permission[] | null> = {
   settings: null,
 }
 
+/** What a department admin opens without a company-wide permission; the API limits it to their staff. */
+const DEPARTMENT_ADMIN_PAGES: readonly NavPage[] = ['employees', 'attendance', 'leave', 'tasks', 'reports']
+
 export function navPageFromPath(pathname: string): NavPage | null {
   const normalized = pathname.replace(/\/+$/, '') || '/'
   for (const page of NAV_PAGES) {
@@ -67,17 +72,18 @@ export function navPageFromPath(pathname: string): NavPage | null {
 }
 
 /** Access decision for a nav entry / route — permissions only, never role names. */
-export function canAccessNavPage(user: PermissionHolder | null | undefined, page: NavPage): boolean {
+export function canAccessNavPage(user: NavUser | null | undefined, page: NavPage): boolean {
+  if (user?.managedDepartments?.length && DEPARTMENT_ADMIN_PAGES.includes(page)) return true
   const required = NAV_PERMISSIONS[page]
   if (!required || required.length === 0) return true
   return hasAnyPermission(user, ...required)
 }
 
-export function visibleNavPages(user: PermissionHolder | null | undefined): NavPage[] {
+export function visibleNavPages(user: NavUser | null | undefined): NavPage[] {
   return NAV_PAGES.filter((page) => canAccessNavPage(user, page))
 }
 
 /** Landing page for redirects — first page the user can open (settings is the fallback). */
-export function firstAllowedPage(user: PermissionHolder | null | undefined): NavPage {
+export function firstAllowedPage(user: NavUser | null | undefined): NavPage {
   return visibleNavPages(user)[0] ?? 'settings'
 }

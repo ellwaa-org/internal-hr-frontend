@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import {
   deleteUser,
+  listAllDepartments,
   listOfficeOptions,
   listRoleOptions,
   listUsers,
@@ -29,6 +30,7 @@ import {
   resetUserPassword,
   setUserStatus,
   updateUser,
+  type DepartmentRecord,
   type OfficeOption,
   type RegisterUserInput,
   type RoleOption,
@@ -83,6 +85,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { DepartmentPicker } from '@/features/departments/DepartmentPicker'
 import { SecurityLogsDialog } from '@/features/employees/SecurityLogsDialog'
 import { PerformanceDialog } from '@/features/employees/PerformanceDialog'
 import { AbsenceStreakPanel } from '@/features/employees/AbsenceStreakPanel'
@@ -117,10 +120,12 @@ const CONFIRM_LOADING: Record<ConfirmAction, string> = {
 function EmployeesPage({
   token,
   permissions,
+  managedDepartments,
   onUnauthorized,
 }: {
   token: string
   permissions: string[]
+  managedDepartments: { id: number; name: string }[]
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
@@ -128,13 +133,16 @@ function EmployeesPage({
   const [limit] = useState(20)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | string>('all')
+  const [departmentFilter, setDepartmentFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [modal, setModal] = useState<ModalMode>(null)
   const [busy, setBusy] = useState(false)
   const [performanceUser, setPerformanceUser] = useState<UserRecord | null>(null)
 
   // Action visibility is decided by permissions only — never by role name.
-  const canViewPerformance = hasPermission(permissions, 'user.readAll')
+  const managesDepartments = managedDepartments.length > 0
+  const canReadEveryone = hasPermission(permissions, 'user.readAll')
+  const canViewPerformance = canReadEveryone || managesDepartments
   const canCreate = hasPermission(permissions, 'user.create')
   const canUpdate = hasPermission(permissions, 'user.update')
   const canToggleStatus = hasPermission(permissions, 'user.toggleStatus')
@@ -168,8 +176,9 @@ function EmployeesPage({
       search: search.trim(),
       role: roleFilter,
       status: statusFilter,
+      department: departmentFilter,
     }),
-    [page, limit, search, roleFilter, statusFilter],
+    [page, limit, search, roleFilter, statusFilter, departmentFilter],
   )
 
   const usersQuery = useQuery({
@@ -183,6 +192,7 @@ function EmployeesPage({
         search: search.trim() || undefined,
         role: roleFilter === 'all' ? undefined : roleFilter,
         isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
+        departmentId: departmentFilter === 'all' ? undefined : Number(departmentFilter),
       }),
   })
 
@@ -190,7 +200,15 @@ function EmployeesPage({
     queryKey: queryKeys.offices.options(),
     staleTime: QUERY_STALE_TIME_FREQUENT,
     refetchInterval: QUERY_STALE_TIME_FREQUENT,
+    enabled: hasPermission(permissions, 'office.read'),
     queryFn: () => listOfficeOptions(token, { limit: 100 }),
+  })
+
+  const departmentsQuery = useQuery({
+    queryKey: queryKeys.departments.tree(),
+    staleTime: QUERY_STALE_TIME_FREQUENT,
+    enabled: hasPermission(permissions, 'department.read') || managesDepartments,
+    queryFn: () => listAllDepartments(token),
   })
 
   // Role options require role.readAll; without it the filter falls back to "all".
@@ -213,9 +231,14 @@ function EmployeesPage({
   const loading = usersQuery.isLoading || (usersQuery.isFetching && users.length === 0)
   const offices = officesQuery.data ?? []
   const roleOptions = rolesOptionsQuery.data ?? []
+  const departments = departmentsQuery.data ?? []
 
   const invalidateUsers = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
+      // Member counts and the "no department" list follow the employees.
+      queryClient.invalidateQueries({ queryKey: queryKeys.departments.all }),
+    ])
   }, [queryClient])
 
   const closeModal = () => {
@@ -323,7 +346,7 @@ function EmployeesPage({
     <PageShell>
       <PageHeader
         title="الموظفون"
-        subtitle="إدارة حسابات الموظفين والصلاحيات"
+        subtitle={canReadEveryone ? 'إدارة حسابات الموظفين والصلاحيات' : `موظفو ${managedDepartments.map((d) => d.name).join('، ')}`}
         action={
           canCreate ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -377,6 +400,28 @@ function EmployeesPage({
           </Select>
         )}
 
+        {departments.length > 1 && (
+          <Select
+            value={departmentFilter}
+            onValueChange={(value) => {
+              setPage(1)
+              setDepartmentFilter(value)
+            }}
+          >
+            <SelectTrigger className="min-w-[150px] max-[720px]:w-full max-[720px]:min-w-0" aria-label="تصفية حسب الإدارة">
+              <SelectValue placeholder="كل الإدارات" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل الإدارات</SelectItem>
+              {departments.map((d) => (
+                <SelectItem key={d.id} value={String(d.id)}>
+                  {d.parentName ? `${d.parentName} / ${d.name}` : d.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
         <Select
           value={statusFilter}
           onValueChange={(value) => {
@@ -401,9 +446,10 @@ function EmployeesPage({
               setSearch('')
               setRoleFilter('all')
               setStatusFilter('all')
+              setDepartmentFilter('all')
               setPage(1)
             }} variant="secondary"
-            disabled={!search && roleFilter === 'all' && statusFilter === 'all'}
+            disabled={!search && roleFilter === 'all' && statusFilter === 'all' && departmentFilter === 'all'}
           >
             <RotateCcw />
             إعادة تعيين
@@ -479,10 +525,12 @@ function EmployeesPage({
                   <Td>
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="font-semibold text-foreground">{user.fullName}</span>
-                      {(user.department?.name || officeNamesOf(user)) && (
+                      {user.departments?.length ? (
                         <span className="truncate text-xs text-muted">
-                          {[user.department?.name, officeNamesOf(user)].filter(Boolean).join(' · ')}
+                          {[user.departments.map((d) => d.name).join('، '), officeNamesOf(user)].filter(Boolean).join(' · ')}
                         </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-amber-800">بلا إدارة</span>
                       )}
                     </div>
                   </Td>
@@ -721,6 +769,7 @@ function EmployeesPage({
             <EmployeeFormDialog
               mode="create"
               offices={offices}
+              departments={departments}
               roleOptions={roleOptions}
               busy={busy}
               onClose={closeModal}
@@ -758,6 +807,7 @@ function EmployeesPage({
               user={updateDialog.data.user}
               draft={updateDialog.data.draft}
               offices={offices}
+              departments={departments}
               roleOptions={roleOptions}
               busy={busy}
               onClose={closeModal}
@@ -949,6 +999,7 @@ function EmployeeFormDialog({
   user,
   draft,
   offices,
+  departments,
   roleOptions,
   busy,
   onClose,
@@ -959,6 +1010,7 @@ function EmployeeFormDialog({
   user?: UserRecord
   draft?: UpdatePayload
   offices: OfficeOption[]
+  departments: DepartmentRecord[]
   roleOptions?: RoleOption[]
   busy: boolean
   onClose: () => void
@@ -989,13 +1041,14 @@ function EmployeeFormDialog({
     if (fromDraft) return fromDraft.map(String)
     return officeIdsOf(user ?? {}).map(String)
   })
+  const currentDepartmentIds = user?.departments?.map((d) => d.id) ?? []
+  const [departmentIds, setDepartmentIds] = useState<number[]>(draft?.departmentIds ?? currentDepartmentIds)
   const [formError, setFormError] = useState<string | null>(null)
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setFormError(null)
 
-    // Department assignment is managed centrally now; the form no longer sends departmentId.
     const resolvedOfficeIds = selectedOfficeIds
       .map(Number)
       .filter((id) => Number.isFinite(id) && id > 0)
@@ -1009,6 +1062,7 @@ function EmployeeFormDialog({
         role,
         email,
         officeIds: resolvedOfficeIds,
+        departmentIds,
         bio,
       })
       if (!parsed.success) {
@@ -1021,13 +1075,19 @@ function EmployeeFormDialog({
       return
     }
 
+    const departmentsUnchanged =
+      departmentIds.length > 0 &&
+      departmentIds.length === currentDepartmentIds.length &&
+      departmentIds.every((id) => currentDepartmentIds.includes(id))
     const parsed = updateUserSchema.safeParse({
       fullName,
-      phoneNumber,
+      // People added by signing in may have no real number yet; that must not block other edits.
+      phoneNumber: phoneNumber === user?.phoneNumber ? undefined : phoneNumber,
       email,
       employeeCode,
       points: Number(points),
       officeIds: resolvedOfficeIds,
+      departmentIds: departmentsUnchanged ? undefined : departmentIds,
       isActive,
       bio,
     })
@@ -1165,6 +1225,11 @@ function EmployeeFormDialog({
               </label>
             </>
           )}
+
+          <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
+            <span>الإدارات *</span>
+            <DepartmentPicker departments={departments} value={departmentIds} onChange={setDepartmentIds} disabled={busy} />
+          </div>
 
           <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
             <span>المكاتب</span>
