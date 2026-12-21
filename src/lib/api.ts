@@ -350,7 +350,7 @@ function notifyForbidden(status: number, message: string) {
   notify.error(new Error(message), 'لا تملك صلاحية تنفيذ هذا الإجراء.')
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init: RequestInit = {},
   token?: string | null,
@@ -608,7 +608,7 @@ export function changePassword(
   )
 }
 
-function toQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+export function toQuery(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === '') continue
@@ -1746,11 +1746,7 @@ export async function getUserAttendance(
   )
 }
 
-async function downloadBinary(
-  path: string,
-  token: string,
-  fallbackFilename: string,
-): Promise<void> {
+async function fetchBinary(path: string, token: string): Promise<Response> {
   const url = path.startsWith('http')
     ? path
     : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
@@ -1768,7 +1764,17 @@ async function downloadBinary(
     notifyForbidden(res.status, message)
     throw new ApiError(message, res.status)
   }
+  return res
+}
 
+export const fetchBlob = async (path: string, token: string): Promise<Blob> => (await fetchBinary(path, token)).blob()
+
+async function downloadBinary(
+  path: string,
+  token: string,
+  fallbackFilename: string,
+): Promise<void> {
+  const res = await fetchBinary(path, token)
   const blob = await res.blob()
   const disposition = res.headers.get('content-disposition')
   const matched = disposition?.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i)

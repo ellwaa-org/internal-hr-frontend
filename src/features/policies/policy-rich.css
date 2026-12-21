@@ -1,0 +1,28 @@
+.policy-rich { line-height: 1.8; overflow-wrap: anywhere; }
+.policy-rich .ProseMirror { outline: none; }
+.policy-rich.is-editing .ProseMirror { min-height: 20rem; padding: 1.25rem 1.5rem; }
+.policy-rich.is-compact .ProseMirror { min-height: 11rem; padding: 0.875rem 1rem; }
+.policy-rich :is(h1, h2, h3) { font-weight: 700; line-height: 1.35; margin: 1.25em 0 0.5em; }
+.policy-rich :is(h1, h2, h3, p):first-child { margin-top: 0; }
+.policy-rich h1 { font-size: 1.75rem; }
+.policy-rich h2 { font-size: 1.35rem; }
+.policy-rich h3 { font-size: 1.1rem; }
+.policy-rich p { margin: 0.6em 0; }
+.policy-rich :is(ul, ol) { margin: 0.6em 0; padding-inline-start: 1.5rem; }
+.policy-rich ul { list-style: disc; }
+.policy-rich ol { list-style: decimal; }
+/* A list follows the language of its items, so the bullets sit on the right side. */
+.policy-rich :is(ul, ol):has(> li > :dir(ltr)) { direction: ltr; }
+.policy-rich :is(ul, ol):has(> li > :dir(rtl)) { direction: rtl; }
+.policy-rich li { margin: 0.25em 0; }
+/* Empty blocks start in the direction of the page. */
+.policy-rich [dir='auto']:is(:empty, :has(> br.ProseMirror-trailingBreak:only-child)) { direction: inherit; }
+.policy-rich a { color: var(--color-info); text-decoration: underline; text-underline-offset: 2px; }
+.policy-rich img { border-radius: 0.5rem; display: block; height: auto; margin: 0.75em 0; max-width: 100%; }
+.policy-rich table { border-collapse: collapse; margin: 1.25em 0; table-layout: fixed; width: 100%; }
+.policy-rich :is(th, td) { border: 1px solid var(--color-border); min-width: 4rem; padding: 0.5rem 0.75rem; text-align: start; vertical-align: top; }
+.policy-rich th { background: var(--color-hover); font-weight: 600; }
+.policy-rich .selectedCell { background: var(--color-info-soft); }
+.policy-rich blockquote { border-inline-start: 3px solid var(--color-border); color: var(--color-muted); margin: 0.75em 0; padding-inline-start: 1rem; }
+.policy-rich code { background: var(--color-hover); border-radius: 0.3em; font-size: 0.875em; padding: 0.1em 0.4em; }
+.policy-rich hr { border: none; border-top: 1px solid var(--color-border); margin: 1.5em 0; }

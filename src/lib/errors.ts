@@ -23,6 +23,10 @@ const STATUS_MESSAGES: Record<number, string> = {
 }
 
 const MESSAGE_MAP: Array<[RegExp, string]> = [
+  [/someone else changed this policy/i, 'عدّل شخص آخر هذه السياسة. انسخ تعديلاتك وحدّث الصفحة ثم أعد المحاولة.'],
+  [/upload a valid pdf/i, 'هذا الملف غير صالح. اختر ملف PDF أو Word أو Excel أو Markdown أو صورة.'],
+  [/upload the file again/i, 'انتهت مدة الملف المرفوع. ارفعه مرة أخرى.'],
+  [/links must start with https/i, 'يجب أن تبدأ الروابط بـ https://'],
   [/account manager could not be reached/i, 'تعذر الاتصال بمدير الحسابات، ولم يتم حفظ أي تغيير. حاول بعد قليل.'],
   [/move this department|department.*(has|have|still).*(member|user|employee)/i, 'انقل موظفي الإدارة إلى إدارة أخرى أولاً ثم احذفها.'],
   [/department.*(already exists|already in use)/i, 'توجد إدارة أخرى بهذا الاسم.'],

@@ -504,7 +504,7 @@ function AuditLogsPage({
   return (
     <PageShell>
       <PageHeader
-        title="سجل النشاط"
+        title="سجل التغييرات"
         subtitle="كل ما جرى في النظام: من نفّذه، ومتى، وعلى أي عنصر."
         action={
           <ListExport

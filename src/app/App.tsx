@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import LoginPage from '@/features/auth/LoginPage'
 import RegisterPage from '@/features/auth/RegisterPage'
 import SsoCallbackPage from '@/features/auth/SsoCallbackPage'
 import HomePage from '@/features/dashboard/HomePage'
+import { Route, Routes } from 'react-router-dom'
 import { clearToken, getToken } from '@/lib/api'
 import { getSsoTokens, silentRefresh } from '@/lib/sso'
+
+const PublicPolicyPage = lazy(() => import('@/features/policies/PublicPages').then((module) => ({ default: module.PublicPolicyPage })))
+const PublicPostsPage = lazy(() => import('@/features/policies/PublicPages').then((module) => ({ default: module.PublicPostsPage })))
 
 const REFRESH_FALLBACK_MS = 4 * 60 * 1000
 
@@ -43,6 +47,18 @@ function App() {
 
   if (window.location.pathname === '/register') {
     return <RegisterPage />
+  }
+
+  // Shared links work with or without an account.
+  if (window.location.pathname.startsWith('/p/')) {
+    return (
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/p/policies/:link" element={<PublicPolicyPage />} />
+          <Route path="/p/posts/:link" element={<PublicPostsPage />} />
+        </Routes>
+      </Suspense>
+    )
   }
 
   if (!token) return <LoginPage onLogin={handleLogin} />

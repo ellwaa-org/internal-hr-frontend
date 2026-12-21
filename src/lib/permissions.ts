@@ -80,6 +80,8 @@ const MODULE_LABELS: Record<string, string> = {
   customRequest: 'الطلبات المخصصة',
   securityLog: 'سجلات الأمان',
   auditLog: 'سجل التغييرات',
+  policy: 'السياسات',
+  post: 'القرارات',
 }
 
 /** Simple CRUD verbs compose with the module noun ("create" + "المستخدمين"). */
@@ -96,6 +98,9 @@ const ACTION_LABELS: Record<string, string> = {
 /** Compound actions that don't compose generically — exact key matches. */
 const COMPOUND_PERMISSION_LABELS: Record<string, string> = {
   'dashboard.access': 'الوصول إلى لوحة التحكم',
+  'policy.manage': 'كتابة السياسات وتعديلها ومشاركتها وحذفها',
+  'post.publish': 'نشر القرارات وتعديل منشوراته',
+  'post.manage': 'عرض كل القرارات وحذفها ومشاركة القائمة',
   'attendance.self': 'تسجيل حضوره الذاتي',
   'attendance.taskUpdateAny': 'تعديل مهام أي موظف',
   'attendance.taskEndAny': 'إغلاق مهام أي موظف',

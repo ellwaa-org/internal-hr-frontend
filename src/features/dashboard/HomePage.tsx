@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
+  BookText,
   Briefcase,
   Building2,
   CalendarCheck,
   ChevronUp,
   FileBarChart,
+  Loader2,
   LogOut,
+  Megaphone,
   MapPin,
   RefreshCw,
   ScrollText,
@@ -19,7 +22,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { clearToken, getProfile, logout, type Profile } from '@/lib/api'
 import { isUnauthorizedError } from '@/lib/errors'
 import { NAV_PATHS, NAV_TITLES, canAccessNavPage, firstAllowedPage, navPageFromPath, type NavPage } from '@/lib/nav'
-import { roleLabel } from '@/lib/permissions'
+import { hasPermission, roleLabel } from '@/lib/permissions'
+import { useApiError } from '@/features/policies/use-api-error'
 import { notify } from '@/lib/toast'
 import AttendancePage from '@/features/attendance/AttendancePage'
 import LeavePage from '@/features/leave/LeavePage'
@@ -62,11 +66,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import logo from '@/assets/logo.webp'
 
+// The text editor is large, so it is loaded only when a policy is opened.
+const PoliciesPage = lazy(() => import('@/features/policies/PoliciesPage'))
+const PolicyPage = lazy(() => import('@/features/policies/PolicyPage'))
+const PolicyForm = lazy(() => import('@/features/policies/PolicyForm').then((module) => ({ default: module.PolicyForm })))
+const PostsPage = lazy(() => import('@/features/posts/PostsPage'))
+
 const NAV_ICONS: Record<NavPage, typeof Users> = {
   employees: Users,
   departments: Building2,
   offices: MapPin,
   attendance: CalendarCheck,
+  policies: BookText,
+  posts: Megaphone,
   leave: CalendarCheck,
   tasks: Briefcase,
   reports: FileBarChart,
@@ -76,6 +88,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
 }
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
+  { label: 'الشركة', pages: ['policies', 'posts'] },
   { label: 'الرئيسية', pages: ['employees', 'departments', 'offices', 'auditLogs'] },
   { label: 'العمليات', pages: ['attendance', 'leave', 'tasks', 'reports', 'settings'] },
 ]
@@ -164,28 +177,6 @@ function UserFooter({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** canAccessDashboard=false — friendly block instead of a silent kick to login. */
-function DashboardAccessDeniedScreen({ onSignOut }: { onSignOut: () => void }) {
-  return (
-    <div className="flex min-h-svh items-center justify-center bg-background p-6">
-      <div className="flex w-full max-w-[460px] flex-col items-center gap-4 rounded-2xl border border-border bg-white px-8 py-10 text-center shadow-card">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-warning-soft text-warning">
-          <ShieldAlert className="h-6 w-6" />
-        </span>
-        <h1 className="m-0 text-lg font-bold text-foreground">لا تملك صلاحية الوصول إلى هذه اللوحة</h1>
-        <p className="m-0 text-sm leading-relaxed text-muted">
-          حسابك لا يملك صلاحية الدخول إلى لوحة التحكم الإدارية. تواصل مع المسؤول لمنح دور يحتوي على
-          صلاحية الوصول، أو تابع أعمالك من تطبيق الموظفين على الجوال.
-        </p>
-        <Button type="button" variant="secondary" onClick={onSignOut}>
-          <LogOut />
-          تسجيل الخروج
-        </Button>
-      </div>
-    </div>
   )
 }
 
@@ -299,13 +290,12 @@ function HomeShell({
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-5 max-md:gap-2 max-md:px-3">
           <SidebarTrigger />
-          <span className="min-w-0 truncate text-base font-semibold text-foreground max-md:text-[15px]">
-            {NAV_TITLES[page]}
-          </span>
         </header>
         <ScrollArea className="min-h-0 max-w-full flex-1">
           <main className="p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">
-            <Outlet />
+            <Suspense fallback={<Loader2 className="mx-auto h-6 w-6 animate-spin text-muted" aria-label="جارٍ التحميل" />}>
+              <Outlet />
+            </Suspense>
           </main>
         </ScrollArea>
       </div>
@@ -315,8 +305,8 @@ function HomeShell({
 
 function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [accessChecked, setAccessChecked] = useState(false)
-  const [dashboardBlocked, setDashboardBlocked] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [refreshingPermissions, setRefreshingPermissions] = useState(false)
 
   useEffect(() => {
@@ -324,15 +314,7 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
     getProfile(token)
       .then((data) => {
         if (cancelled) return
-        // Dashboard entry is decided by `dashboard.access` only — employees
-        // without it use the mobile flow and get a friendly screen here.
-        if (!data.canAccessDashboard) {
-          setDashboardBlocked(true)
-          setAccessChecked(true)
-          return
-        }
         setProfile(data)
-        setAccessChecked(true)
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -342,14 +324,13 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
           onSignOut()
           return
         }
-        notify.error(err, 'تعذر تحميل الملف الشخصي.')
-        clearToken()
-        onSignOut()
+        // A busy or unreachable server does not end the session.
+        setLoadFailed(true)
       })
     return () => {
       cancelled = true
     }
-  }, [token, onSignOut])
+  }, [token, onSignOut, attempt])
 
   const handleRefreshPermissions = useCallback(() => {
     if (!token || refreshingPermissions) return
@@ -358,14 +339,7 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
     getProfile(token)
       .then((data) => {
         notify.dismiss(toastId)
-        if (!data.canAccessDashboard) {
-          notify.info('لم تعد تملك صلاحية الوصول إلى هذه اللوحة.')
-          setDashboardBlocked(true)
-          setProfile(null)
-          return
-        }
         setProfile(data)
-        setDashboardBlocked(false)
         notify.success('تم تحديث الصلاحيات')
       })
       .catch((err: unknown) => {
@@ -381,6 +355,7 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
       .finally(() => setRefreshingPermissions(false))
   }, [token, refreshingPermissions, onSignOut])
 
+  const handlePolicyError = useApiError(onSignOut)
   const handleSignOut = () => {
     // Fire-and-forget: records the logout audit row before the token is dropped.
     logout(token)
@@ -389,16 +364,28 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
     onSignOut()
   }
 
-  if (!accessChecked) {
+  if (!profile) {
     return (
-      <div className="m-6 max-w-[480px] rounded-2xl border border-border bg-white p-7 shadow-card">
-        <p className="m-0 text-sm text-muted">جارٍ التحقق من الصلاحيات...</p>
+      <div className="m-6 flex max-w-[480px] flex-col items-start gap-4 rounded-2xl border border-border bg-white p-7 shadow-card">
+        <p className="m-0 text-sm text-foreground">
+          {loadFailed ? 'تعذر الاتصال بالنظام الآن. انتظر قليلاً ثم أعد المحاولة.' : 'جارٍ التحقق من الصلاحيات...'}
+        </p>
+        {loadFailed && (
+          <div className="flex gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setLoadFailed(false)
+                setAttempt((count) => count + 1)
+              }}
+            >
+              إعادة المحاولة
+            </Button>
+            <Button onClick={handleSignOut}>تسجيل الخروج</Button>
+          </div>
+        )}
       </div>
     )
-  }
-
-  if (dashboardBlocked || !profile) {
-    return <DashboardAccessDeniedScreen onSignOut={handleSignOut} />
   }
 
   const managedDepartments = profile.managedDepartments ?? []
@@ -495,14 +482,27 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
           <Route
             path={NAV_PATHS.settings}
             element={
-              <SettingsPage
-                token={token}
-                profile={profile}
-                onUnauthorized={handleSignOut}
-                onProfileUpdated={setProfile}
-              />
+              <RequirePermission profile={profile} page="settings">
+                <SettingsPage
+                  token={token}
+                  profile={profile}
+                  onUnauthorized={handleSignOut}
+                  onProfileUpdated={setProfile}
+                />
+              </RequirePermission>
             }
           />
+          <Route path={NAV_PATHS.policies} element={<PoliciesPage token={token} permissions={profile.permissions ?? []} onUnauthorized={handleSignOut} />} />
+          {hasPermission(profile, 'policy.manage') ? (
+            <>
+              <Route path="/policies/new" element={<PolicyForm token={token} onError={handlePolicyError} />} />
+              <Route path="/policies/:id/edit" element={<PolicyPage token={token} permissions={profile.permissions ?? []} editing onUnauthorized={handleSignOut} />} />
+            </>
+          ) : (
+            <Route path="/policies/new" element={<Navigate to={NAV_PATHS.policies} replace />} />
+          )}
+          <Route path="/policies/:id" element={<PolicyPage token={token} permissions={profile.permissions ?? []} onUnauthorized={handleSignOut} />} />
+          <Route path={NAV_PATHS.posts} element={<PostsPage token={token} permissions={profile.permissions ?? []} onUnauthorized={handleSignOut} />} />
           <Route path="/" element={<Navigate to={homePath} replace />} />
           <Route path="*" element={<Navigate to={homePath} replace />} />
         </Route>

@@ -1,5 +1,7 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { Search } from 'lucide-react'
+import { ChevronLeft, Search } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { NAV_PATHS, NAV_TITLES, navPageFromPath } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 export function SearchField({
@@ -27,6 +29,33 @@ export function SearchField({
   )
 }
 
+/** Where this page sits: home, its section when it is inside one, then the page itself. */
+function Breadcrumbs({ title }: { title: string }) {
+  const { pathname } = useLocation()
+  const page = navPageFromPath(pathname)
+  const section = page && pathname.replace(/\/+$/, '') !== NAV_PATHS[page] ? page : null
+  const link =
+    'rounded text-muted no-underline hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900'
+  return (
+    <nav aria-label="مسار الصفحة">
+      <ol className="m-0 flex min-w-0 list-none flex-wrap items-center gap-1.5 p-0 text-[13px] [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 [&_svg]:text-muted">
+        <li><Link to="/" className={link}>الرئيسية</Link></li>
+        {section && (
+          <li className="flex items-center gap-1.5">
+            <ChevronLeft aria-hidden />
+            <Link to={NAV_PATHS[section]} className={link}>{NAV_TITLES[section]}</Link>
+          </li>
+        )}
+        <li className="flex min-w-0 items-center gap-1.5">
+          <ChevronLeft aria-hidden />
+          <span aria-current="page" className="truncate font-semibold text-foreground">{title}</span>
+        </li>
+      </ol>
+    </nav>
+  )
+}
+
+/** The top of every page: breadcrumbs, title, one line about the page, and its actions. */
 export function PageHeader({
   title,
   subtitle,
@@ -37,15 +66,16 @@ export function PageHeader({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-3">
-      <div>
-        <h1 className="m-0 mb-1 text-2xl font-bold text-foreground max-[720px]:text-xl">{title}</h1>
-        {subtitle ? (
-          <p className="m-0 text-sm text-muted max-[720px]:text-[13px]">{subtitle}</p>
-        ) : null}
+    <header className="flex w-full min-w-0 flex-col gap-3">
+      <Breadcrumbs title={title} />
+      <div className="flex flex-wrap items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-3">
+        <div className="min-w-0">
+          <h1 className="m-0 mb-1 text-2xl font-bold text-foreground [overflow-wrap:anywhere] max-[720px]:text-xl">{title}</h1>
+          {subtitle ? <p className="m-0 text-sm text-muted max-[720px]:text-[13px]">{subtitle}</p> : null}
+        </div>
+        {action}
       </div>
-      {action}
-    </div>
+    </header>
   )
 }
 
