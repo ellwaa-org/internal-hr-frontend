@@ -96,7 +96,7 @@ export function AbsenceStreakPanel({
                     {user.consecutiveAbsenceDays ?? '—'} يومًا متتاليًا
                   </span>
                 </Td>
-                <Td className="whitespace-nowrap text-muted">
+                <Td className="whitespace-nowrap">
                   {user.consecutiveAbsence
                     ? `${formatDate(user.consecutiveAbsence.startDate)} — ${formatDate(user.consecutiveAbsence.endDate)}`
                     : '—'}

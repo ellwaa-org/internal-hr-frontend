@@ -8,6 +8,7 @@ import { Slot } from '@radix-ui/react-slot'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as SeparatorPrimitive from '@radix-ui/react-separator'
 import { Menu, PanelLeft, X } from 'lucide-react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { SidebarContext, useSidebar, type SidebarContextValue } from './sidebar-context'
@@ -27,7 +28,7 @@ export function SidebarProvider({
   return (
     <SidebarContext.Provider value={{ collapsed, setCollapsed, openMobile, setOpenMobile }}>
       <div
-        className="flex h-svh overflow-hidden bg-background text-muted max-md:max-w-screen max-md:flex-col max-md:overflow-x-hidden"
+        className="flex h-svh overflow-hidden bg-background text-foreground max-md:max-w-screen max-md:flex-col max-md:overflow-x-hidden"
         data-collapsed={collapsed ? 'true' : 'false'}
         dir="rtl"
       >
@@ -98,7 +99,11 @@ export function SidebarHeader({ children, className }: { children: ReactNode; cl
 }
 
 export function SidebarContent({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('min-h-0 flex-1 overflow-y-auto p-3', className)}>{children}</div>
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <div className={cn('p-3', className)}>{children}</div>
+    </ScrollArea>
+  )
 }
 
 export function SidebarFooter({ children, className }: { children: ReactNode; className?: string }) {

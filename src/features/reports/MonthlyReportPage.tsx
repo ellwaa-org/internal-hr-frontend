@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, FileBarChart, FileSpreadsheet, FileText, Loader2, Printer, RefreshCw } from 'lucide-react'
+import { FileBarChart, Loader2, RefreshCw } from 'lucide-react'
 import {
   exportMonthlyReportExcel,
   getMonthlyReport,
@@ -16,6 +16,7 @@ import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { formatTime12, todayIsoDate } from '@/lib/datetime'
 import { monthContaining, shiftMonth } from '@/lib/report-period'
 import { PrintableReport } from '@/features/reports/PrintableReport'
+import { reportDocument } from '@/features/reports/report-document'
 import {
   counted,
   DAYS_W,
@@ -31,12 +32,7 @@ import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { ExportMenu } from '@/components/ui/export-menu'
 import { FiltersBar, PageHeader, PageShell } from '@/components/ui/page'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -86,7 +82,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
       <span className="truncate text-xs text-muted">{label}</span>
       <span className="text-xl font-semibold leading-7 tabular-nums text-foreground">{value}</span>
       {hint ? (
-        <span className="truncate text-[11px] text-neutral-400" title={hint}>
+        <span className="truncate text-[11px] text-neutral-500" title={hint}>
           {hint}
         </span>
       ) : null}
@@ -235,7 +231,7 @@ function DailyTable({ days }: { days: ReportDay[] }) {
                   <Td>
                     <Pill tone={status.tone}>{status.label}</Pill>
                   </Td>
-                  <Td className="max-w-[180px] truncate text-muted" title={day.officeName ?? undefined}>
+                  <Td className="max-w-[180px] truncate" title={day.officeName ?? undefined}>
                     {day.officeName ?? '—'}
                   </Td>
                   <Td>{present ? <Times a={day.checkIn} b={day.secondCheckIn} /> : '—'}</Td>
@@ -464,37 +460,32 @@ function MonthlyReportPage({ token, onUnauthorized }: { token: string; onUnautho
     }
   }
 
+  const exportDocument = async () => {
+    if (!report) return
+    setExporting(true)
+    try {
+      const { exportWord } = await import('@/lib/export/word')
+      await exportWord(reportDocument(report, lines, today))
+    } catch (err) {
+      notify.error(err, 'تعذر تصدير التقرير')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <PageShell>
       <PageHeader
         title="التقرير الشهري"
         subtitle={`ملخص شهري لكل موظف · يُغلق الشهر يوم ${closeDay} (يمكن تغييره من الإعدادات)`}
         action={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="primary" disabled={!report || exporting} fullOnMobile>
-                {exporting ? <Loader2 className="animate-spin" /> : <Printer />}
-                طباعة وتصدير
-                <ChevronDown className="opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-[230px]">
-              <DropdownMenuItem onSelect={printDocument}>
-                <FileText />
-                <div className="flex flex-col">
-                  <span>مستند</span>
-                  <span className="text-xs text-muted">طباعة أو حفظ PDF</span>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void exportSheet()}>
-                <FileSpreadsheet />
-                <div className="flex flex-col">
-                  <span>جدول</span>
-                  <span className="text-xs text-muted">تنزيل ملف Excel</span>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ExportMenu
+            busy={exporting}
+            disabled={!report}
+            onPdf={printDocument}
+            onWord={() => void exportDocument()}
+            onExcel={() => void exportSheet()}
+          />
         }
       />
 
@@ -537,7 +528,7 @@ function MonthlyReportPage({ token, onUnauthorized }: { token: string; onUnautho
 
       {!userId ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-white px-6 py-16 text-center">
-          <FileBarChart className="h-8 w-8 text-neutral-300" aria-hidden />
+          <FileBarChart className="h-8 w-8 text-neutral-500" aria-hidden />
           <p className="m-0 font-semibold text-foreground">اختر موظفاً لعرض تقريره الشهري</p>
           <p className="m-0 text-sm text-muted">يظهر الملخص بالأرقام أولاً ثم تفاصيل كل يوم.</p>
         </div>

@@ -120,11 +120,6 @@ export const updateUserSchema = z.object({
     .min(1, 'كود الموظف مطلوب.')
     .max(50, 'كود الموظف طويل جداً.')
     .optional(),
-  points: z.coerce
-    .number({ error: 'النقاط يجب أن تكون رقماً.' })
-    .int('النقاط يجب أن تكون عدداً صحيحاً.')
-    .min(0, 'النقاط لا يمكن أن تكون سالبة.')
-    .optional(),
   departmentIds: departmentIdsSchema.optional(),
   officeId: z.union([z.number().int().positive(), z.null()]).optional().nullable(),
   officeIds: z.array(z.number().int().positive()).optional(),
@@ -166,7 +161,7 @@ export const resetPasswordSchema = z.object({
 
 export const listUsersParamsSchema = z.object({
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
   role: roleSchema.optional(),
   departmentId: z.number().int().positive().optional(),
   officeId: z.number().int().positive().optional(),
@@ -207,7 +202,7 @@ export const updateRoleSchema = z.object({
 
 export const listRolesParamsSchema = z.object({
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
   search: z.string().trim().optional(),
 })
 
@@ -256,7 +251,7 @@ export const updateDepartmentSchema = createDepartmentSchema.omit({ parentId: tr
 
 export const listDepartmentsParamsSchema = z.object({
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
   search: z.string().trim().optional(),
   withoutAdmin: z.boolean().optional(),
 })
@@ -286,8 +281,6 @@ export const createOfficeSchema = z.object({
   shiftEndTime: timeStringSchema.optional(),
   requireWifiCheck: z.boolean().optional(),
   allowedSsids: z.array(z.string().trim().min(1)).optional(),
-  acceptRewards: z.boolean().optional(),
-  dailyRewardPoints: z.coerce.number().int().min(0).optional(),
   payrollCycleStartDay: z.coerce
     .number()
     .int()
@@ -305,12 +298,11 @@ export const updateOfficeSchema = createOfficeSchema.partial().extend({
 
 export const listOfficesParamsSchema = z.object({
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
   search: z.string().trim().optional(),
-  acceptRewards: z.boolean().optional(),
   requireWifiCheck: z.boolean().optional(),
   sortBy: z
-    .enum(['id', 'name', 'updatedAt', 'dailyRewardPoints', 'graceMinutes'])
+    .enum(['id', 'name', 'updatedAt', 'graceMinutes'])
     .optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
 })
@@ -333,7 +325,7 @@ export const listAttendanceParamsSchema = z.object({
   dayStatus: dayStatusSchema.optional(),
   type: attendanceTypeSchema.optional(),
   page: z.number().int().positive().optional(),
-  limit: z.number().int().positive().max(100).optional(),
+  limit: z.number().int().positive().max(500).optional(),
 })
 
 export const listAttendanceUsersParamsSchema = z.object({
@@ -437,14 +429,13 @@ export const userRecordSchema = z.object({
   canAccessDashboard: z.boolean().optional(),
   employeeCode: z.string(),
   deviceId: z.string().nullable(),
-  points: z.number(),
   isActive: z.boolean(),
   bio: z.string().nullable().optional(),
   departmentId: z.number().nullable().optional(),
   department: departmentOptionSchema.nullable().optional(),
   /** Every department they belong to; `department` is the main one. */
   departments: z.array(departmentOptionSchema).optional(),
-  /** Departments they run (profile only). */
+  /** Departments they are the admin of; on the profile, sub-departments are included. */
   managedDepartments: z.array(departmentOptionSchema).optional(),
   officeId: z.number().nullable().optional(),
   office: officeOptionSchema.nullable().optional(),
@@ -507,8 +498,6 @@ export const officeRecordSchema = z.object({
   shiftEndTime: z.string().nullable().optional(),
   requireWifiCheck: z.boolean().optional(),
   allowedSsids: z.array(z.string()).optional(),
-  acceptRewards: z.boolean().optional(),
-  dailyRewardPoints: z.number().optional(),
   payrollCycleStartDay: z.number().optional(),
   users: z.array(userRecordSchema).optional(),
   usersCount: z.number().optional(),
@@ -532,7 +521,6 @@ export const attendanceRecordSchema = z.object({
   lateJustificationStatus: justificationStatusSchema.nullable().optional(),
   earlyLeaveJustificationStatus: justificationStatusSchema.nullable().optional(),
   notes: z.string().nullable().optional(),
-  rewardPoints: z.number().optional(),
   taskName: z.string().optional(),
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),

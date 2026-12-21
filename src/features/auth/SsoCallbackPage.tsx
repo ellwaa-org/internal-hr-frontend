@@ -87,7 +87,7 @@ function SsoCallbackPage({ onLogin }: { onLogin: (token: string) => void }) {
 
   if (error) {
     return (
-      <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-white p-6 text-center">
+      <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <p className="max-w-md text-sm text-muted">{error}</p>
         <a
           className="rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white"
@@ -100,7 +100,7 @@ function SsoCallbackPage({ onLogin }: { onLogin: (token: string) => void }) {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-white p-6">
+    <div className="flex min-h-svh items-center justify-center bg-background p-6">
       <div className="flex items-center gap-3 text-sm text-muted">
         <Loader2 className="h-5 w-5 animate-spin" />
         جارٍ إكمال تسجيل الدخول الموحد…

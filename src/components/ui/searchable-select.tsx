@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronsUpDown, Search } from 'lucide-react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 
 export type SearchableSelectOption = {
@@ -121,45 +122,47 @@ export function SearchableSelect({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.stopPropagation()}
               placeholder={searchPlaceholder}
-              className="h-8 w-full border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-400"
+              className="h-8 w-full border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-500"
               aria-autocomplete="list"
               aria-controls={listId}
             />
           </div>
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label={ariaLabel ?? placeholder}
-            className="m-0 max-h-60 list-none overflow-auto p-1.5"
-          >
-            {filtered.length === 0 ? (
-              <li className="px-2.5 py-3 text-center text-[13px] text-muted">{emptyText}</li>
-            ) : (
-              filtered.map((option) => {
-                const isSelected = option.value === value
-                return (
-                  <li key={option.value} role="option" aria-selected={isSelected}>
-                    <button
-                      type="button"
-                      className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-start text-sm text-foreground outline-none hover:bg-hover focus-visible:bg-hover',
-                        isSelected && 'bg-hover',
-                      )}
-                      onClick={() => {
-                        onValueChange(option.value)
-                        close()
-                      }}
-                    >
-                      <span className="min-w-0 truncate">{option.label}</span>
-                      {isSelected ? (
-                        <Check className="h-4 w-4 shrink-0 text-foreground" aria-hidden />
-                      ) : null}
-                    </button>
-                  </li>
-                )
-              })
-            )}
-          </ul>
+          <ScrollArea className="max-h-60">
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label={ariaLabel ?? placeholder}
+              className="m-0 list-none p-1.5"
+            >
+              {filtered.length === 0 ? (
+                <li className="px-2.5 py-3 text-center text-[13px] text-muted">{emptyText}</li>
+              ) : (
+                filtered.map((option) => {
+                  const isSelected = option.value === value
+                  return (
+                    <li key={option.value} role="option" aria-selected={isSelected}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-start text-sm text-foreground outline-none hover:bg-hover focus-visible:bg-hover',
+                          isSelected && 'bg-hover',
+                        )}
+                        onClick={() => {
+                          onValueChange(option.value)
+                          close()
+                        }}
+                      >
+                        <span className="min-w-0 truncate">{option.label}</span>
+                        {isSelected ? (
+                          <Check className="h-4 w-4 shrink-0 text-foreground" aria-hidden />
+                        ) : null}
+                      </button>
+                    </li>
+                  )
+                })
+              )}
+            </ul>
+          </ScrollArea>
         </div>
       ) : null}
     </div>

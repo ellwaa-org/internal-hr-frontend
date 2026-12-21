@@ -27,6 +27,7 @@ import {
   type UpdateOfficeInput,
   type UserRecord,
 } from '@/lib/api'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { queryKeys, QUERY_STALE_TIME_DEFAULT } from '@/lib/query-client'
 import { hasPermission, roleLabel } from '@/lib/permissions'
@@ -34,16 +35,18 @@ import { createOfficeSchema, updateOfficeSchema, zodErrorMessage } from '@/lib/s
 import { notify } from '@/lib/toast'
 import { formatTime12 } from '@/lib/datetime'
 import { useDialogState } from '@/lib/use-dialog-state'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { loadAllPages } from '@/lib/export/document'
+import { ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
   SearchField,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, TdActions, Th, ThActions, Tr } from '@/components/ui/table'
@@ -99,8 +102,6 @@ type OfficeFormState = {
   shiftEndTime: string
   requireWifiCheck: boolean
   allowedSsids: string
-  acceptRewards: boolean
-  dailyRewardPoints: string
   payrollCycleStartDay: string
 }
 
@@ -114,8 +115,6 @@ const emptyForm = (): OfficeFormState => ({
   shiftEndTime: '17:00:00',
   requireWifiCheck: false,
   allowedSsids: '',
-  acceptRewards: false,
-  dailyRewardPoints: '10',
   payrollCycleStartDay: '1',
 })
 
@@ -130,8 +129,6 @@ function formFromOffice(office: OfficeRecord): OfficeFormState {
     shiftEndTime: office.shiftEndTime ?? '17:00:00',
     requireWifiCheck: Boolean(office.requireWifiCheck),
     allowedSsids: (office.allowedSsids ?? []).join(', '),
-    acceptRewards: Boolean(office.acceptRewards),
-    dailyRewardPoints: String(office.dailyRewardPoints ?? 10),
     payrollCycleStartDay: String(office.payrollCycleStartDay ?? 1),
   }
 }
@@ -154,8 +151,6 @@ function toCreatePayload(form: OfficeFormState): CreateOfficeInput {
     shiftEndTime: form.shiftEndTime,
     requireWifiCheck: form.requireWifiCheck,
     allowedSsids: parseSsids(form.allowedSsids),
-    acceptRewards: form.acceptRewards,
-    dailyRewardPoints: Number(form.dailyRewardPoints),
     payrollCycleStartDay: Number(form.payrollCycleStartDay),
   }
 }
@@ -170,10 +165,9 @@ function OfficesPage({
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
-  const [page, setPage] = usePageParam()
-  const [limit] = useState(20)
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const [search, setSearch] = useState('')
-  const [rewardsFilter, setRewardsFilter] = useState<'all' | 'yes' | 'no'>('all')
   const [wifiFilter, setWifiFilter] = useState<'all' | 'yes' | 'no'>('all')
   const [modal, setModal] = useState<ModalMode>(null)
   const [busy, setBusy] = useState(false)
@@ -206,26 +200,23 @@ function OfficesPage({
       page,
       limit,
       search: search.trim(),
-      acceptRewards: rewardsFilter,
       requireWifiCheck: wifiFilter,
     }),
-    [page, limit, search, rewardsFilter, wifiFilter],
+    [page, limit, search, wifiFilter],
   )
 
+  const officeFilters = {
+    search: search.trim() || undefined,
+    requireWifiCheck: wifiFilter === 'all' ? undefined : wifiFilter === 'yes',
+    sortBy: 'id',
+    sortOrder: 'desc',
+  } as const
   const officesQuery = useQuery({
     queryKey: queryKeys.offices.list(listParams),
     staleTime: QUERY_STALE_TIME_DEFAULT,
     refetchInterval: QUERY_STALE_TIME_DEFAULT,
     queryFn: () =>
-      listOffices(token, {
-        page,
-        limit,
-        search: search.trim() || undefined,
-        acceptRewards: rewardsFilter === 'all' ? undefined : rewardsFilter === 'yes',
-        requireWifiCheck: wifiFilter === 'all' ? undefined : wifiFilter === 'yes',
-        sortBy: 'id',
-        sortOrder: 'desc',
-      }),
+      listOffices(token, { ...officeFilters, page, limit }),
   })
 
   const membersOffice =
@@ -447,13 +438,6 @@ function OfficesPage({
     }
   }
 
-  const pageLabel = useMemo(() => {
-    if (total === 0) return 'لا توجد نتائج'
-    const from = (page - 1) * limit + 1
-    const to = Math.min(page * limit, total)
-    return `${from}–${to} من ${total}`
-  }, [page, limit, total])
-
   const memberUsers = membersQuery.data?.data ?? []
   const memberIds = new Set(memberUsers.map((u) => u.id))
   const assignCandidates = (assignUsersQuery.data?.data ?? []).filter((u) => {
@@ -466,9 +450,29 @@ function OfficesPage({
     <PageShell>
       <PageHeader
         title="المكاتب"
-        subtitle="مواقع العمل وقواعد الحضور (النطاق، الوردية، الواي فاي، المكافآت)"
+        subtitle="مواقع العمل وقواعد الحضور (النطاق، الوردية، الواي فاي)"
         action={
-          canCreate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ListExport
+              title="قائمة المكاتب"
+              filters={[
+                ['البحث', search.trim()],
+                ['الواي فاي', wifiFilter !== 'all' && (wifiFilter === 'yes' ? 'يتطلب واي فاي' : 'بدون واي فاي')],
+              ]}
+              columns={[
+                { header: 'المكتب', value: (office) => office.name, width: 26 },
+                { header: 'بداية الوردية', value: (office) => formatTime12(office.shiftStartTime), width: 13, compact: true },
+                { header: 'نهاية الوردية', value: (office) => formatTime12(office.shiftEndTime), width: 13, compact: true },
+                { header: 'النطاق (متر)', value: (office) => office.radiusMeters, width: 11, compact: true },
+                { header: 'السماح (دقيقة)', value: (office) => office.graceMinutes ?? 0, width: 12, compact: true },
+                { header: 'واي فاي', value: (office) => (office.requireWifiCheck ? 'مطلوب' : 'لا'), width: 9, compact: true },
+                { header: 'بداية دورة الرواتب', value: (office) => office.payrollCycleStartDay, width: 14, compact: true },
+                { header: 'عدد الموظفين', value: (office) => office.usersCount ?? office.users?.length ?? 0, width: 12, compact: true },
+              ]}
+              load={() => loadAllPages((params) => listOffices(token, { ...officeFilters, ...params }))}
+              onError={handleApiError}
+            />
+            {canCreate ? (
             <Button
               type="button"
               onClick={() => {
@@ -480,7 +484,8 @@ function OfficesPage({
               <Plus />
               إضافة مكتب
             </Button>
-          ) : undefined
+          ) : null}
+          </div>
         }
       />
 
@@ -493,23 +498,6 @@ function OfficesPage({
             setSearch(e.target.value)
           }}
         />
-
-        <Select
-          value={rewardsFilter}
-          onValueChange={(value) => {
-            setPage(1)
-            setRewardsFilter(value as 'all' | 'yes' | 'no')
-          }}
-        >
-          <SelectTrigger className="min-w-[150px] max-[720px]:w-full max-[720px]:min-w-0" aria-label="المكافآت">
-            <SelectValue placeholder="المكافآت" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">كل المكافآت</SelectItem>
-            <SelectItem value="yes">يقبل مكافآت</SelectItem>
-            <SelectItem value="no">بدون مكافآت</SelectItem>
-          </SelectContent>
-        </Select>
 
         <Select
           value={wifiFilter}
@@ -532,11 +520,10 @@ function OfficesPage({
           type="button"
           onClick={() => {
             setSearch('')
-            setRewardsFilter('all')
             setWifiFilter('all')
             setPage(1)
           }} variant="secondary" fullOnMobile
-          disabled={!search && rewardsFilter === 'all' && wifiFilter === 'all'}
+          disabled={!search && wifiFilter === 'all'}
         >
           <RotateCcw />
           إعادة تعيين
@@ -567,13 +554,11 @@ function OfficesPage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={loading}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={loading}
           />
         }
       >
@@ -585,19 +570,18 @@ function OfficesPage({
               <Th>النطاق</Th>
               <Th>السماح</Th>
               <Th>واي فاي</Th>
-              <Th>مكافآت</Th>
               <Th>عدد الموظفين</Th>
               <ThActions>إجراءات</ThActions>
             </tr>
           </thead>
           <tbody>
             {loading && offices.length === 0 ? (
-              <TableMessage colSpan={8}>
+              <TableMessage colSpan={7}>
                 <Loader2 className="me-2 inline-block animate-spin align-[-3px]" />
                 جارٍ تحميل المكاتب...
               </TableMessage>
             ) : offices.length === 0 ? (
-              <TableMessage colSpan={8}>لا توجد مكاتب</TableMessage>
+              <TableMessage colSpan={7}>لا توجد مكاتب</TableMessage>
             ) : (
               offices.map((office) => {
                 const count = office.usersCount ?? office.users?.length ?? 0
@@ -613,11 +597,11 @@ function OfficesPage({
                         )}
                       </div>
                     </Td>
-                    <Td className="whitespace-nowrap tabular-nums text-muted">
+                    <Td className="whitespace-nowrap tabular-nums">
                       {formatTime12(office.shiftStartTime)} – {formatTime12(office.shiftEndTime)}
                     </Td>
-                    <Td className="whitespace-nowrap tabular-nums text-muted">{office.radiusMeters} متر</Td>
-                    <Td className="whitespace-nowrap tabular-nums text-muted">{office.graceMinutes ?? 0} دقيقة</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{office.radiusMeters} متر</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{office.graceMinutes ?? 0} دقيقة</Td>
                     <Td>
                       <span
                         className={cn(
@@ -629,9 +613,6 @@ function OfficesPage({
                       >
                         {office.requireWifiCheck ? 'مطلوب' : 'لا'}
                       </span>
-                    </Td>
-                    <Td className="whitespace-nowrap text-muted">
-                      {office.acceptRewards ? `${office.dailyRewardPoints ?? 0} نقطة` : '—'}
                     </Td>
                     <Td>
                       <button
@@ -794,15 +775,6 @@ function OfficesPage({
                     placeholder="Office-WiFi, Guest"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-[13px] text-muted">
-                  <span>نقاط المكافأة اليومية</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.dailyRewardPoints}
-                    onChange={(e) => setField('dailyRewardPoints', e.target.value)}
-                  />
-                </label>
                 <label className="flex flex-row items-center gap-2.5 pt-7 text-[13px] text-muted">
                   <Checkbox
                     checked={form.requireWifiCheck}
@@ -810,14 +782,6 @@ function OfficesPage({
                     id="office-wifi"
                   />
                   <span>يتطلب التحقق من الواي فاي</span>
-                </label>
-                <label className="flex flex-row items-center gap-2.5 pt-7 text-[13px] text-muted">
-                  <Checkbox
-                    checked={form.acceptRewards}
-                    onCheckedChange={(checked) => setField('acceptRewards', checked === true)}
-                    id="office-rewards"
-                  />
-                  <span>تفعيل المكافآت</span>
                 </label>
                 {formError && <p className="col-span-full m-0 text-[13px] font-semibold text-red-700">{formError}</p>}
               </DialogBody>
@@ -1019,47 +983,49 @@ function OfficesPage({
                   className="h-10 min-h-10 max-h-10 w-full flex-none"
                 />
 
-                <div className="mt-1 flex max-h-[min(48svh,420px)] flex-col gap-2 overflow-auto px-0.5 py-1">
-                  {membersQuery.isLoading && memberUsers.length === 0 ? (
-                    <div className="p-7 text-center text-[13px] text-muted">
-                      <Loader2 className="me-2 inline-block animate-spin align-[-3px]" /> جارٍ التحميل...
-                    </div>
-                  ) : memberUsers.length === 0 ? (
-                    <div className="p-7 text-center text-[13px] text-muted">لا يوجد موظفون في هذا المكتب</div>
-                  ) : (
-                    memberUsers.map((user) => (
-                      <div key={user.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-[#fafafa] px-3 py-2.5 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-2.5 [&_button]:max-[720px]:w-full">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="font-semibold text-foreground">{user.fullName}</span>
-                          <span className="text-xs text-muted">
-                            {user.employeeCode}
-                            {user.role ? ` · ${roleLabel(user.role)}` : ''}
-                          </span>
-                        </div>
-                        {canAssign && (
-                          <Button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              const data = membersDialog.data
-                              if (!data) return
-                              setModal({
-                                type: 'confirm-unassign',
-                                office: data.office,
-                                user,
-                              })
-                            }}
-                            variant="secondary"
-                            size="sm"
-                          >
-                            <UserMinus />
-                            إزالة
-                          </Button>
-                        )}
+                <ScrollArea className="mt-1 max-h-[min(48svh,420px)]">
+                  <div className="flex flex-col gap-2 px-0.5 py-1">
+                    {membersQuery.isLoading && memberUsers.length === 0 ? (
+                      <div className="p-7 text-center text-[13px] text-muted">
+                        <Loader2 className="me-2 inline-block animate-spin align-[-3px]" /> جارٍ التحميل...
                       </div>
-                    ))
-                  )}
-                </div>
+                    ) : memberUsers.length === 0 ? (
+                      <div className="p-7 text-center text-[13px] text-muted">لا يوجد موظفون في هذا المكتب</div>
+                    ) : (
+                      memberUsers.map((user) => (
+                        <div key={user.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-[#fafafa] px-3 py-2.5 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-2.5 [&_button]:max-[720px]:w-full">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="font-semibold text-foreground">{user.fullName}</span>
+                            <span className="text-xs text-muted">
+                              {user.employeeCode}
+                              {user.role ? ` · ${roleLabel(user.role)}` : ''}
+                            </span>
+                          </div>
+                          {canAssign && (
+                            <Button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                const data = membersDialog.data
+                                if (!data) return
+                                setModal({
+                                  type: 'confirm-unassign',
+                                  office: data.office,
+                                  user,
+                                })
+                              }}
+                              variant="secondary"
+                              size="sm"
+                            >
+                              <UserMinus />
+                              إزالة
+                            </Button>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </ScrollArea>
               </DialogBody>
               <DialogFooter>
                 <Button type="button" disabled={busy} onClick={closeModal} variant="secondary">

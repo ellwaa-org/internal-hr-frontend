@@ -9,6 +9,7 @@ import {
   reviewLateJustification,
   type AttendanceRecord,
 } from '@/lib/api'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { formatDate, formatTime12, todayIsoDate } from '@/lib/datetime'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
@@ -399,29 +400,31 @@ export function UserReviewDialog({
                           </span>
                         ) : null}
                       </div>
-                      <ul className="m-0 flex max-h-56 list-none flex-col gap-1 overflow-auto p-0">
-                        {absentDays.map((date) => {
-                          const status = absentReviews[date]?.status ?? 'pending'
-                          return (
-                            <li
-                              key={date}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5"
-                            >
-                              <span className="flex items-center gap-2 text-[12px] text-foreground">
-                                {formatDate(date)}
-                                <StatusPill status={status} />
-                              </span>
-                              {status === 'pending' ? (
-                                <ReviewButtons
-                                  disabled={busyKey !== null}
-                                  onApprove={() => reviewAbsent([date], 'approved')}
-                                  onReject={() => reviewAbsent([date], 'rejected')}
-                                />
-                              ) : null}
-                            </li>
-                          )
-                        })}
-                      </ul>
+                      <ScrollArea className="max-h-56">
+                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                          {absentDays.map((date) => {
+                            const status = absentReviews[date]?.status ?? 'pending'
+                            return (
+                              <li
+                                key={date}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5"
+                              >
+                                <span className="flex items-center gap-2 text-[12px] text-foreground">
+                                  {formatDate(date)}
+                                  <StatusPill status={status} />
+                                </span>
+                                {status === 'pending' ? (
+                                  <ReviewButtons
+                                    disabled={busyKey !== null}
+                                    onApprove={() => reviewAbsent([date], 'approved')}
+                                    onReject={() => reviewAbsent([date], 'rejected')}
+                                  />
+                                ) : null}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </ScrollArea>
                     </section>
                   ) : null}
 
@@ -432,60 +435,62 @@ export function UserReviewDialog({
                         التأخير والانصراف المبكر
                         <span className="ms-1 font-medium text-muted">({pendingRecords.length})</span>
                       </h3>
-                      <ul className="m-0 flex max-h-56 list-none flex-col gap-1 overflow-auto p-0">
-                        {pendingRecords.map((record) => (
-                          <li
-                            key={record.id}
-                            className="flex flex-col gap-1 rounded-lg border border-border px-2.5 py-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-foreground">
-                                {record.date ? formatDate(record.date.slice(0, 10)) : null}
-                                {record.isLate ? (
-                                  <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">
-                                    تأخير {formatTime12(record.checkInAt)}
-                                  </span>
-                                ) : null}
-                                {record.isEarlyLeave ? (
-                                  <span className="rounded-full bg-[#f3e8ff] px-2 py-0.5 text-[11px] font-semibold text-[#7e22ce]">
-                                    انصراف مبكر {formatTime12(record.checkOutAt)}
-                                  </span>
-                                ) : null}
-                              </span>
-                              <span className="flex items-center gap-1.5">
-                                {record.isLate && record.lateJustificationStatus !== 'approved' && record.lateJustificationStatus !== 'rejected' ? (
-                                  <ReviewButtons
-                                    disabled={busyKey !== null}
-                                    onApprove={() => reviewRecord(record, 'late', 'approved')}
-                                    onReject={() => reviewRecord(record, 'late', 'rejected')}
-                                  />
-                                ) : null}
-                                {record.isEarlyLeave && record.earlyLeaveJustificationStatus !== 'approved' && record.earlyLeaveJustificationStatus !== 'rejected' ? (
-                                  <ReviewButtons
-                                    disabled={busyKey !== null}
-                                    onApprove={() => reviewRecord(record, 'early', 'approved')}
-                                    onReject={() => reviewRecord(record, 'early', 'rejected')}
-                                  />
-                                ) : null}
-                              </span>
-                            </div>
-                            {record.lateReason ? (
-                              <p className="m-0 text-[12px] text-muted">
-                                تبرير التأخير: <span className="text-foreground">{record.lateReason}</span>
-                              </p>
-                            ) : record.isLate ? (
-                              <p className="m-0 text-[12px] text-muted">لم يقدّم الموظف تبريرًا للتأخير.</p>
-                            ) : null}
-                            {record.earlyLeaveReason ? (
-                              <p className="m-0 text-[12px] text-muted">
-                                تبرير الانصراف: <span className="text-foreground">{record.earlyLeaveReason}</span>
-                              </p>
-                            ) : record.isEarlyLeave ? (
-                              <p className="m-0 text-[12px] text-muted">لم يقدّم الموظف تبريرًا للانصراف المبكر.</p>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
+                      <ScrollArea className="max-h-56">
+                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                          {pendingRecords.map((record) => (
+                            <li
+                              key={record.id}
+                              className="flex flex-col gap-1 rounded-lg border border-border px-2.5 py-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-foreground">
+                                  {record.date ? formatDate(record.date.slice(0, 10)) : null}
+                                  {record.isLate ? (
+                                    <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">
+                                      تأخير {formatTime12(record.checkInAt)}
+                                    </span>
+                                  ) : null}
+                                  {record.isEarlyLeave ? (
+                                    <span className="rounded-full bg-[#f3e8ff] px-2 py-0.5 text-[11px] font-semibold text-[#7e22ce]">
+                                      انصراف مبكر {formatTime12(record.checkOutAt)}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                  {record.isLate && record.lateJustificationStatus !== 'approved' && record.lateJustificationStatus !== 'rejected' ? (
+                                    <ReviewButtons
+                                      disabled={busyKey !== null}
+                                      onApprove={() => reviewRecord(record, 'late', 'approved')}
+                                      onReject={() => reviewRecord(record, 'late', 'rejected')}
+                                    />
+                                  ) : null}
+                                  {record.isEarlyLeave && record.earlyLeaveJustificationStatus !== 'approved' && record.earlyLeaveJustificationStatus !== 'rejected' ? (
+                                    <ReviewButtons
+                                      disabled={busyKey !== null}
+                                      onApprove={() => reviewRecord(record, 'early', 'approved')}
+                                      onReject={() => reviewRecord(record, 'early', 'rejected')}
+                                    />
+                                  ) : null}
+                                </span>
+                              </div>
+                              {record.lateReason ? (
+                                <p className="m-0 text-[12px] text-muted">
+                                  تبرير التأخير: <span className="text-foreground">{record.lateReason}</span>
+                                </p>
+                              ) : record.isLate ? (
+                                <p className="m-0 text-[12px] text-muted">لم يقدّم الموظف تبريرًا للتأخير.</p>
+                              ) : null}
+                              {record.earlyLeaveReason ? (
+                                <p className="m-0 text-[12px] text-muted">
+                                  تبرير الانصراف: <span className="text-foreground">{record.earlyLeaveReason}</span>
+                                </p>
+                              ) : record.isEarlyLeave ? (
+                                <p className="m-0 text-[12px] text-muted">لم يقدّم الموظف تبريرًا للانصراف المبكر.</p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </ScrollArea>
                     </section>
                   ) : null}
                 </div>

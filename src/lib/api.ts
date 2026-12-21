@@ -580,7 +580,6 @@ export async function getProfile(token: string): Promise<Profile> {
         : user.permissions.includes('dashboard.access'),
     employeeCode: user.employeeCode,
     deviceId: user.deviceId,
-    points: user.points,
     isActive: user.isActive,
     bio: user.bio ?? null,
     departmentId: user.departmentId ?? null,
@@ -681,7 +680,6 @@ function asUserRecord(raw: Record<string, unknown>): UserRecord {
     permissions: asPermissionList(raw.permissions),
     employeeCode: String(raw.employeeCode ?? raw.code ?? ''),
     deviceId: (raw.deviceId as string | null) ?? null,
-    points: Number(raw.points ?? 0),
     isActive: Boolean(raw.isActive ?? true),
     bio: raw.bio == null || raw.bio === '' ? null : String(raw.bio),
     departmentId:
@@ -862,9 +860,6 @@ function asOfficeRecord(raw: Record<string, unknown>): OfficeRecord {
     requireWifiCheck:
       raw.requireWifiCheck !== undefined ? Boolean(raw.requireWifiCheck) : undefined,
     allowedSsids: ssids,
-    acceptRewards: raw.acceptRewards !== undefined ? Boolean(raw.acceptRewards) : undefined,
-    dailyRewardPoints:
-      raw.dailyRewardPoints !== undefined ? Number(raw.dailyRewardPoints) : undefined,
     payrollCycleStartDay:
       raw.payrollCycleStartDay !== undefined ? Number(raw.payrollCycleStartDay) : undefined,
     users,
@@ -993,7 +988,6 @@ function asAttendanceRecord(raw: Record<string, unknown>): AttendanceRecord {
         phoneNumber: pickString(userRaw.phoneNumber) ?? undefined,
         email: (userRaw.email as string | null | undefined) ?? undefined,
         deviceId: (userRaw.deviceId as string | null | undefined) ?? undefined,
-        points: pickNumber(userRaw.points) ?? undefined,
         isActive:
           userRaw.isActive === undefined ? undefined : Boolean(userRaw.isActive),
         departmentId: pickNumber(userRaw.departmentId),
@@ -1162,7 +1156,6 @@ function asAttendanceRecord(raw: Record<string, unknown>): AttendanceRecord {
     lateJustificationStatus: lateJustificationStatus ?? null,
     earlyLeaveJustificationStatus: earlyLeaveJustificationStatus ?? null,
     notes: pickString(raw.notes, attendance.notes, task?.notes),
-    rewardPoints: pickNumber(raw.rewardPoints, attendance.rewardPoints) ?? undefined,
     taskName,
     lat,
     lng,
@@ -1482,7 +1475,6 @@ export async function listOffices(
     page,
     limit,
     search: validated.search,
-    acceptRewards: validated.acceptRewards,
     requireWifiCheck: validated.requireWifiCheck,
     sortBy: validated.sortBy,
     sortOrder: validated.sortOrder,
@@ -1628,7 +1620,6 @@ function asAttendanceUserItem(raw: Record<string, unknown>): AttendanceUserItem 
     email: null,
     deviceId: null,
     isActive: true,
-    points: 0,
     role: 'EMPLOYEE',
     ...userRaw,
   })
@@ -1645,7 +1636,6 @@ function asAttendanceUserItem(raw: Record<string, unknown>): AttendanceUserItem 
       fullName: user.fullName,
       employeeCode: user.employeeCode,
       role: user.role,
-      points: user.points,
       departmentId: user.departmentId,
       officeId: user.officeId,
       officeIds: user.officeIds,
@@ -2056,6 +2046,17 @@ function asSnapshot(raw: unknown): Record<string, unknown> | null {
 }
 
 /** Defensive per-entry mapping — one malformed row must not empty the page. */
+/** Points stay on the server only, so the change log leaves them out at every level. */
+function withoutPoints(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutPoints)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/points|rewards/i.test(key))
+      .map(([key, item]) => [key, withoutPoints(item)]),
+  )
+}
+
 function asAuditLog(raw: Record<string, unknown>): AuditLog {
   const actor = asRecord(raw.actor)
   const target = asRecord(raw.target)
@@ -2081,7 +2082,7 @@ function asAuditLog(raw: Record<string, unknown>): AuditLog {
     // Unknown future action values pass through and render with a neutral badge.
     action: String(raw.action ?? ''),
     module: String(raw.module ?? ''),
-    changes: asSnapshot(raw.changes) as AuditChanges,
+    changes: withoutPoints(asSnapshot(raw.changes)) as AuditChanges,
     ipAddress: pickString(raw.ipAddress, raw.ip),
     userAgent: pickString(raw.userAgent),
     createdAt: pickString(raw.createdAt) ?? '',
@@ -2212,7 +2213,6 @@ export interface ReportDay {
   earlyReason: string | null
   earlyStatus: string | null
   isOffline: boolean
-  points: number
   tasks: ReportTask[]
   absenceReview: 'approved' | 'rejected' | 'pending' | null
   absenceNote: string | null
@@ -2241,9 +2241,6 @@ export interface ReportSummary {
   taskCount: number
   taskMinutes: number
   offlineCount: number
-  pointsEarned: number
-  pointsSpent: number
-  pointsBalance: number
   commitmentRate: number
   punctualityRate: number
 }

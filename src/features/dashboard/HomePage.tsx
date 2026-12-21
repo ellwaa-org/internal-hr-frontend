@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { clearToken, getProfile, logout, type Profile } from '@/lib/api'
 import { isUnauthorizedError } from '@/lib/errors'
 import { NAV_PATHS, NAV_TITLES, canAccessNavPage, firstAllowedPage, navPageFromPath, type NavPage } from '@/lib/nav'
@@ -151,9 +152,6 @@ function UserFooter({
             </span>
           )}
           {profile && <span className="text-xs text-muted">كود الموظف: {profile.employeeCode}</span>}
-          {profile && profile.points > 0 && (
-            <span className="text-xs text-muted">النقاط: {profile.points}</span>
-          )}
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={refreshingPermissions} onSelect={onRefreshPermissions}>
@@ -172,7 +170,7 @@ function UserFooter({
 /** canAccessDashboard=false — friendly block instead of a silent kick to login. */
 function DashboardAccessDeniedScreen({ onSignOut }: { onSignOut: () => void }) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-white p-6">
+    <div className="flex min-h-svh items-center justify-center bg-background p-6">
       <div className="flex w-full max-w-[460px] flex-col items-center gap-4 rounded-2xl border border-border bg-white px-8 py-10 text-center shadow-card">
         <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-warning-soft text-warning">
           <ShieldAlert className="h-6 w-6" />
@@ -299,15 +297,17 @@ function HomeShell({
       </Sidebar>
 
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background px-5 max-md:gap-2 max-md:px-3">
+        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-5 max-md:gap-2 max-md:px-3">
           <SidebarTrigger />
           <span className="min-w-0 truncate text-base font-semibold text-foreground max-md:text-[15px]">
             {NAV_TITLES[page]}
           </span>
         </header>
-        <main className="min-h-0 max-w-full flex-1 overflow-auto p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">
-          <Outlet />
-        </main>
+        <ScrollArea className="min-h-0 max-w-full flex-1">
+          <main className="p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">
+            <Outlet />
+          </main>
+        </ScrollArea>
       </div>
     </>
   )

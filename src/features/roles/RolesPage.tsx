@@ -6,14 +6,16 @@ import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { queryKeys, QUERY_STALE_TIME_DEFAULT } from '@/lib/query-client'
 import { formatDate } from '@/lib/datetime'
 import { notify } from '@/lib/toast'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { loadAllPages } from '@/lib/export/document'
+import { ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
   SearchField,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, Th, Tr } from '@/components/ui/table'
@@ -28,8 +30,8 @@ function RolesPage({
   permissions: string[]
   onUnauthorized: () => void
 }) {
-  const [page, setPage] = usePageParam()
-  const [limit] = useState(10)
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const [search, setSearch] = useState('')
 
   const handleApiError = useCallback(
@@ -73,18 +75,28 @@ function RolesPage({
   const totalPages = Math.max(1, rolesQuery.data?.totalPages ?? 1)
   const loading = rolesQuery.isLoading || (rolesQuery.isFetching && roles.length === 0)
 
-  const pageLabel = useMemo(() => {
-    if (total === 0) return 'لا توجد نتائج'
-    const from = (page - 1) * limit + 1
-    const to = Math.min(page * limit, total)
-    return `${from}–${to} من ${total}`
-  }, [page, limit, total])
-
   return (
     <PageShell>
       <PageHeader
         title="الأدوار والصلاحيات"
         subtitle="عرض الأدوار وصلاحياتها والمستخدمين المرتبطين بكل دور — الأدوار تُدار من مدير الحسابات المركزي"
+        action={
+          <ListExport
+            title="الأدوار والصلاحيات"
+            filters={[['البحث', search.trim()]]}
+            columns={[
+              { header: 'الدور', value: (role) => role.name, width: 18 },
+              { header: 'الوصف', value: (role) => role.description, width: 34 },
+              { header: 'الصلاحيات', value: (role) => role.permissions.length, width: 10, compact: true },
+              { header: 'المستخدمون', value: (role) => role.userCount, width: 11, compact: true },
+              { header: 'النوع', value: (role) => (role.isSystem ? 'نظامي' : 'مخصص'), width: 9, compact: true },
+            ]}
+            load={() =>
+              loadAllPages((params) => listCentralRoles(token, { search: search.trim() || undefined, ...params }))
+            }
+            onError={handleApiError}
+          />
+        }
       />
 
       <FiltersBar>
@@ -123,13 +135,11 @@ function RolesPage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={loading}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={loading}
           />
         }
       >

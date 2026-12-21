@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Check, ClipboardCheck, Download, FileBarChart, Loader2, RefreshCw, X } from 'lucide-react'
+import { CalendarDays, Check, ClipboardCheck, CalendarRange, FileBarChart, Loader2, RefreshCw, X } from 'lucide-react'
 import {
   exportOfficeAttendanceExcel,
   listAttendanceUsers,
@@ -18,14 +18,14 @@ import {
   type OfficeOption,
 } from '@/lib/api'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
-import { formatTime12, startOfMonthIso, todayIsoDate } from '@/lib/datetime'
+import { formatTime12, startOfMonthIso, todayIsoDate, formatDate } from '@/lib/datetime'
 import { monthlyReportPath } from '@/lib/report-period'
 import { useSystemSettings } from '@/lib/use-system-settings'
 import { hasPermission } from '@/lib/permissions'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
 import { useDialogState } from '@/lib/use-dialog-state'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { Button } from '@/components/ui/button'
 import { DayPicker } from '@/components/ui/day-picker'
 import {
@@ -42,11 +42,14 @@ import {
 } from '@/features/attendance/AttendanceCalendar'
 import { UserReviewDialog, type ReviewDialogUser } from '@/features/employees/UserReviewDialog'
 import { AttendanceSummary, type AttendanceSummaryCounts } from '@/features/attendance/AttendanceSummary'
+import { loadAllPages, type ExportColumn } from '@/lib/export/document'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { ExportMenuItem, ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
   SearchField,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, TdActions, Th, ThActions, Tr } from '@/components/ui/table'
@@ -268,6 +271,49 @@ const JUSTIFICATION_TONES: Record<string, { label: string; tone: 'neutral' | 'su
   rejected: { label: 'مرفوض', tone: 'danger' },
 }
 
+/** Filters the API cannot express: "present" is anyone who checked in, late and early need the records. */
+function filterByStatus(items: AttendanceUserItem[], status: StatusFilter): AttendanceUserItem[] {
+  if (status === 'present') return items.filter(itemIsPresent)
+  if (status === 'late') return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isLate))
+  if (status === 'early') return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isEarlyLeave))
+  return items
+}
+
+function searchRows(rows: AttendanceRow[], search: string): AttendanceRow[] {
+  if (!search) return rows
+  const q = search.toLowerCase()
+  return rows.filter(
+    (row) => row.employeeName.toLowerCase().includes(q) || (row.employeeCode || '').toLowerCase().includes(q),
+  )
+}
+
+function justificationText(happened?: boolean, reason?: string | null, status?: string | null): string | null {
+  if (!happened && !reason) return null
+  const review = JUSTIFICATION_TONES[status ?? (reason ? 'pending' : 'awaiting_reason')]
+  return `${reason || 'لم يُذكر سبب'} (${review?.label ?? status})`
+}
+
+const EXPORT_COLUMNS: ExportColumn<AttendanceRow>[] = [
+  { header: 'الموظف', value: (row) => row.employeeName, width: 19 },
+  { header: 'الكود', value: (row) => row.employeeCode, width: 8, compact: true },
+  { header: 'الإدارة', value: (row) => row.departmentName, width: 15 },
+  { header: 'المكتب', value: (row) => row.officeName, width: 19 },
+  { header: 'الحالة', value: (row) => resolveRowStatus(row).label, width: 11, compact: true },
+  { header: 'الحضور', value: (row) => row.record?.checkInAt && formatTime(row.record.checkInAt), width: 11, compact: true },
+  { header: 'الانصراف', value: (row) => row.record?.checkOutAt && formatTime(row.record.checkOutAt), width: 11, compact: true },
+  {
+    header: 'التأخير',
+    value: ({ record }) => justificationText(record?.isLate, record?.lateReason, record?.lateJustificationStatus),
+    width: 20,
+  },
+  {
+    header: 'الانصراف المبكر',
+    value: ({ record }) =>
+      justificationText(record?.isEarlyLeave, record?.earlyLeaveReason, record?.earlyLeaveJustificationStatus),
+    width: 20,
+  },
+]
+
 /** One late / early-leave justification: reason, then a status pill or approve/reject buttons. */
 function JustificationLine({
   kind,
@@ -350,8 +396,8 @@ function AttendancePage({
 }) {
   const queryClient = useQueryClient()
   const today = useMemo(() => todayIsoDate(), [])
-  const [page, setPage] = usePageParam()
-  const [limit] = useState(20)
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -424,21 +470,24 @@ function AttendancePage({
     ],
   )
 
+  const attendanceFilters = {
+    today: isTodayView,
+    from: isTodayView ? undefined : from || undefined,
+    to: isTodayView ? undefined : to || undefined,
+    type: 'office',
+    status: apiStatus,
+    officeId: officeId === 'all' ? undefined : Number(officeId),
+    departmentId: departmentId === 'all' ? undefined : Number(departmentId),
+  } as const
   const attendanceQuery = useQuery({
     queryKey: queryKeys.attendance.users(listParams),
     staleTime: QUERY_STALE_TIME_FREQUENT,
     refetchInterval: QUERY_STALE_TIME_FREQUENT,
     queryFn: () =>
       listAttendanceUsers(token, {
-        today: isTodayView,
-        from: isTodayView ? undefined : from || undefined,
-        to: isTodayView ? undefined : to || undefined,
+        ...attendanceFilters,
         page: searching || needsClientStatusFilter ? 1 : page,
         limit: fetchLimit,
-        type: 'office',
-        status: apiStatus,
-        officeId: officeId === 'all' ? undefined : Number(officeId),
-        departmentId: departmentId === 'all' ? undefined : Number(departmentId),
       }),
   })
 
@@ -533,15 +582,7 @@ function AttendancePage({
   }, [departments])
 
   const items = attendanceQuery.data?.data ?? []
-  const filteredItems = useMemo(() => {
-    // "تم الحضور" = anyone who checked in (API has no single status for this)
-    if (status === 'present') return items.filter(itemIsPresent)
-    if (status === 'late')
-      return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isLate))
-    if (status === 'early')
-      return items.filter((i) => itemIsPresent(i) && pickOfficeRecords(i).some((r) => r.isEarlyLeave))
-    return items
-  }, [items, status])
+  const filteredItems = useMemo(() => filterByStatus(items, status), [items, status])
 
   const fallbackDate = from || today
   const allRows = useMemo(
@@ -549,15 +590,7 @@ function AttendancePage({
     [filteredItems, officesById, departmentsById, fallbackDate],
   )
 
-  const rows = useMemo(() => {
-    if (!debouncedSearch) return allRows
-    const q = debouncedSearch.toLowerCase()
-    return allRows.filter((row) => {
-      const name = row.employeeName.toLowerCase()
-      const code = (row.employeeCode || '').toLowerCase()
-      return name.includes(q) || code.includes(q)
-    })
-  }, [allRows, debouncedSearch])
+  const rows = useMemo(() => searchRows(allRows, debouncedSearch), [allRows, debouncedSearch])
 
   const clientFiltered = searching || needsClientStatusFilter
   const total = clientFiltered ? rows.length : (attendanceQuery.data?.total ?? 0)
@@ -565,14 +598,6 @@ function AttendancePage({
     ? 1
     : Math.max(1, attendanceQuery.data?.totalPages ?? 1)
   const loading = attendanceQuery.isLoading || (attendanceQuery.isFetching && rows.length === 0)
-
-  const pageLabel = useMemo(() => {
-    if (rows.length === 0) return 'لا توجد نتائج'
-    if (clientFiltered) return `${rows.length} نتيجة`
-    const fromIdx = (page - 1) * limit + 1
-    const toIdx = Math.min(page * limit, total)
-    return `${fromIdx}–${toIdx} من ${total}`
-  }, [rows.length, clientFiltered, page, limit, total])
 
   const review = async (
     record: AttendanceRecord,
@@ -632,16 +657,35 @@ function AttendancePage({
         subtitle="حضور وانصراف الموظفين لليوم المحدد — اضغط على أي رقم للتصفية"
         action={
           canExport ? (
-            <Button
-              type="button"
-              disabled={exporting}
-              onClick={() => setExportOpen(true)}
-              variant="primary"
-              fullOnMobile
+            <ListExport
+              title="كشف الحضور والانصراف"
+              subtitle={formatDate(from)}
+              filters={[
+                ['الحالة', status !== 'all' && STATUS_FILTER_LABELS[status]],
+                ['المكتب', officeId !== 'all' && officesById.get(Number(officeId))?.name],
+                ['الإدارة', departmentId !== 'all' && departmentsById.get(Number(departmentId))?.name],
+                ['البحث', debouncedSearch],
+              ]}
+              columns={EXPORT_COLUMNS}
+              load={async () => {
+                const people = await loadAllPages((params) =>
+                  listAttendanceUsers(token, { ...attendanceFilters, ...params }),
+                )
+                return searchRows(
+                  buildRows(filterByStatus(people, status), officesById, departmentsById, fallbackDate),
+                  debouncedSearch,
+                )
+              }}
+              onError={handleApiError}
             >
-              {exporting ? <Loader2 className="animate-spin" /> : <Download />}
-              تصدير Excel
-            </Button>
+              <DropdownMenuSeparator />
+              <ExportMenuItem
+                icon={<CalendarRange />}
+                label="Excel لفترة محددة"
+                hint="كل البيانات التفصيلية بين تاريخين"
+                onSelect={() => setExportOpen(true)}
+              />
+            </ListExport>
           ) : undefined
         }
       />
@@ -765,13 +809,12 @@ function AttendancePage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={clientFiltered ? 1 : page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={loading || clientFiltered}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={loading}
+            allOnOnePage={clientFiltered}
           />
         }
       >

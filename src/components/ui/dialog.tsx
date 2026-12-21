@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import type { ComponentProps, ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 
 export function Dialog(props: ComponentProps<typeof DialogPrimitive.Root>) {
@@ -76,9 +77,9 @@ export function DialogContent({
         }}
         {...props}
       >
-        <div className="min-h-0 flex-1 overflow-auto p-6 max-[720px]:px-4 max-[720px]:py-[18px]">
-          {children}
-        </div>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="p-6 max-[720px]:px-4 max-[720px]:py-[18px]">{children}</div>
+        </ScrollArea>
         {showClose ? (
           <DialogPrimitive.Close
             className="absolute end-3.5 top-3.5 z-10 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"

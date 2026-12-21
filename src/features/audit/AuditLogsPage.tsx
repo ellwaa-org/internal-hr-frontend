@@ -11,21 +11,24 @@ import {
   type AuditActorType,
   type AuditLog,
 } from '@/lib/api'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { auditActions, auditActorTypes } from '@/lib/schemas'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { queryKeys, QUERY_STALE_TIME_DEFAULT } from '@/lib/query-client'
 import { hasPermission, roleLabel } from '@/lib/permissions'
 import { notify } from '@/lib/toast'
-import { formatDateTime12 } from '@/lib/datetime'
-import { usePageParam } from '@/lib/use-page-param'
+import { formatDate, formatDateTime12 } from '@/lib/datetime'
+import { usePagination } from '@/lib/use-pagination'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { loadAllPages } from '@/lib/export/document'
+import { ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, Th, Tr } from '@/components/ui/table'
 import {
@@ -108,8 +111,6 @@ function entityTypeLabel(value: string): string {
   return ENTITY_TYPE_LABELS[value] ?? value
 }
 
-const LIMIT_OPTIONS = [10, 20, 50, 100]
-const DEFAULT_LIMIT = 20
 const COLUMN_COUNT = 8
 
 /** Relative Arabic time ("منذ ٥ دقائق"); the absolute value rides in a tooltip. */
@@ -181,12 +182,14 @@ function SnapshotJson({ title, snapshot }: { title: string; snapshot: Record<str
   return (
     <details className="min-w-0 rounded-[10px] border border-border bg-[#fafafa] px-3 py-2">
       <summary className="cursor-pointer text-[13px] font-semibold text-foreground">{title}</summary>
-      <pre
-        dir="ltr"
-        className="mt-2 max-h-[280px] overflow-auto rounded-lg bg-white p-2.5 font-mono text-[11px] leading-relaxed text-foreground"
-      >
-        {JSON.stringify(snapshot, null, 2)}
-      </pre>
+      <ScrollArea className="mt-2 max-h-[280px] rounded-lg bg-white" orientation="both" dir="ltr">
+        <pre
+          dir="ltr"
+          className="m-0 p-2.5 font-mono text-[11px] leading-relaxed text-foreground"
+        >
+          {JSON.stringify(snapshot, null, 2)}
+        </pre>
+      </ScrollArea>
     </details>
   )
 }
@@ -216,38 +219,40 @@ function ChangesDetails({ log }: { log: AuditLog }) {
         </span>
       )}
       {rows.length > 0 ? (
-        <div className="min-w-0 overflow-x-auto" dir="rtl">
-          <table className="w-full min-w-[360px] border-collapse text-[13px]">
-            <thead>
-              <tr>
-                <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
-                  الحقل
-                </th>
-                <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
-                  من
-                </th>
-                <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
-                  إلى
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ field, from, to }) => (
-                <tr key={field}>
-                  <td className="border-b border-border px-3 py-2 font-mono text-xs text-foreground" dir="ltr">
-                    {field}
-                  </td>
-                  <td className="border-b border-border px-3 py-2 text-muted" dir="auto">
-                    {changeValue(from)}
-                  </td>
-                  <td className="border-b border-border px-3 py-2 text-foreground" dir="auto">
-                    {changeValue(to)}
-                  </td>
+        <ScrollArea className="min-w-0" orientation="horizontal">
+          <div className="min-w-0" dir="rtl">
+            <table className="w-full min-w-[360px] border-collapse text-[13px]">
+              <thead>
+                <tr>
+                  <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
+                    الحقل
+                  </th>
+                  <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
+                    من
+                  </th>
+                  <th className="border-b border-border bg-[#f7f7f8] px-3 py-2 text-start text-xs font-semibold text-muted">
+                    إلى
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map(({ field, from, to }) => (
+                  <tr key={field}>
+                    <td className="border-b border-border px-3 py-2 font-mono text-xs text-foreground" dir="ltr">
+                      {field}
+                    </td>
+                    <td className="border-b border-border px-3 py-2 text-muted" dir="auto">
+                      {changeValue(from)}
+                    </td>
+                    <td className="border-b border-border px-3 py-2 text-foreground" dir="auto">
+                      {changeValue(to)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ScrollArea>
       ) : null}
       {after && Object.keys(after).length > 0 ? (
         <SnapshotJson title={before ? 'البيانات بعد التعديل (JSON)' : 'لقطة البيانات (JSON)'} snapshot={after} />
@@ -273,12 +278,14 @@ function ChangesDetails({ log }: { log: AuditLog }) {
         </div>
       )}
       {!isFlatMetadata && rows.length === 0 && !before && !after && !entity && (
-        <pre
-          dir="ltr"
-          className="m-0 max-h-[280px] overflow-auto rounded-[10px] border border-border bg-[#fafafa] p-2.5 font-mono text-[11px] leading-relaxed text-foreground"
-        >
-          {JSON.stringify(changes, null, 2)}
-        </pre>
+        <ScrollArea className="max-h-[280px] rounded-[10px] border border-border bg-[#fafafa]" orientation="both" dir="ltr">
+          <pre
+            dir="ltr"
+            className="m-0 p-2.5 font-mono text-[11px] leading-relaxed text-foreground"
+          >
+            {JSON.stringify(changes, null, 2)}
+          </pre>
+        </ScrollArea>
       )}
     </div>
   )
@@ -337,11 +344,6 @@ function sameFilters(a: FilterState, b: FilterState): boolean {
   )
 }
 
-function parseLimitParam(value: string | null): number {
-  const n = Number(value)
-  return LIMIT_OPTIONS.includes(n) ? n : DEFAULT_LIMIT
-}
-
 /* ---------- page ---------- */
 
 function AuditLogsPage({
@@ -355,8 +357,8 @@ function AuditLogsPage({
 }) {
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [page, setPage] = usePageParam()
-  const limit = parseLimitParam(searchParams.get('limit'))
+  const pagination = usePagination()
+  const { page, limit } = pagination
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
 
   // Committed filters come from the URL; the bar edits a draft until "تطبيق".
@@ -398,17 +400,6 @@ function AuditLogsPage({
     const next = emptyFilters()
     setDraft(next)
     writeFilterParams(next, searchParams.get('limit'))
-  }
-
-  const changeLimit = (next: number) => {
-    setSearchParams((prev) => {
-      const params = new URLSearchParams(prev)
-      if (next === DEFAULT_LIMIT) params.delete('limit')
-      else params.set('limit', String(next))
-      params.delete('page')
-      return params
-    })
-    setExpanded(new Set())
   }
 
   const hasActiveFilters = !sameFilters(committed, emptyFilters())
@@ -487,13 +478,6 @@ function AuditLogsPage({
   const loading = logsQuery.isLoading || (logsQuery.isFetching && logs.length === 0)
   const forbidden = logsQuery.error != null && isForbiddenError(logsQuery.error)
 
-  const pageLabel = useMemo(() => {
-    if (total === 0) return 'لا توجد نتائج'
-    const from = (page - 1) * limit + 1
-    const to = Math.min(page * limit, total)
-    return `${from}–${to} من ${total}`
-  }, [page, limit, total])
-
   const userOptions = useMemo(
     () =>
       (usersQuery.data?.data ?? []).map((user) => ({
@@ -522,6 +506,35 @@ function AuditLogsPage({
       <PageHeader
         title="سجل النشاط"
         subtitle="كل ما جرى في النظام: من نفّذه، ومتى، وعلى أي عنصر."
+        action={
+          <ListExport
+            title="سجل النشاط"
+            filters={[
+              ['الإجراء', committed.action !== 'all' && actionLabel(committed.action)],
+              ['الوحدة', committed.module !== 'all' && entityTypeLabel(committed.module)],
+              ['نوع المنفّذ', committed.actorType !== 'all' && ACTOR_TYPE_LABELS[committed.actorType]],
+              ['المنفّذ', selectedUserLabel],
+              ['من تاريخ', committed.startDate && formatDate(committed.startDate)],
+              ['إلى تاريخ', committed.endDate && formatDate(committed.endDate)],
+            ]}
+            columns={[
+              { header: 'الوقت', value: (log) => formatDateTime12(log.createdAt), width: 20, compact: true },
+              { header: 'الإجراء', value: (log) => actionLabel(log.action), width: 12, compact: true },
+              { header: 'المنفّذ', value: (log) => log.actor?.name ?? 'غير معروف', width: 18 },
+              { header: 'الدور', value: (log) => log.actor?.role && roleLabel(log.actor.role), width: 12 },
+              { header: 'الوحدة', value: (log) => log.module, width: 12 },
+              { header: 'العنصر', value: (log) => log.target?.label, width: 20 },
+              {
+                header: 'الحقول المعدّلة',
+                value: (log) => diffRowsOf(log).map(({ field }) => field).join('، '),
+                width: 20,
+              },
+              { header: 'IP', value: (log) => log.ipAddress, width: 13, compact: true },
+            ]}
+            load={() => loadAllPages((params) => listAuditLogs(token, { ...queryParams, ...params }))}
+            onError={handleApiError}
+          />
+        }
       />
 
       <form
@@ -703,33 +716,12 @@ function AuditLogsPage({
 
       <TableSection
         footer={
-          <div className="flex flex-wrap items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
-            <div className="min-w-[260px] flex-1">
-              <PaginationBar
-                info={pageLabel}
-                page={page}
-                totalPages={totalPages}
-                disabled={loading}
-                onPrev={() => setPage((p) => Math.max(1, p - 1))}
-                onNext={() => setPage((p) => p + 1)}
-              />
-            </div>
-            <Select value={String(limit)} onValueChange={(value) => changeLimit(Number(value))}>
-              <SelectTrigger
-                className="h-9 w-[120px] max-[720px]:w-full"
-                aria-label="عدد النتائج في الصفحة"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LIMIT_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={String(option)}>
-                    {option} / صفحة
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Pagination
+            pagination={pagination}
+            total={total}
+            totalPages={totalPages}
+            loading={loading}
+          />
         }
       >
         <Table>
@@ -799,7 +791,7 @@ function AuditLogsPage({
                           )}
                         </button>
                       </Td>
-                      <Td className="whitespace-nowrap text-muted" title={formatDateTime12(log.createdAt)}>
+                      <Td className="whitespace-nowrap" title={formatDateTime12(log.createdAt)}>
                         {relativeTime(log.createdAt)}
                       </Td>
                       <Td>
@@ -827,7 +819,7 @@ function AuditLogsPage({
                           </span>
                         </div>
                       </Td>
-                      <Td className="whitespace-nowrap text-muted">{log.module || '—'}</Td>
+                      <Td className="whitespace-nowrap">{log.module || '—'}</Td>
                       <Td>
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <span className="truncate font-semibold text-foreground">
@@ -907,12 +899,14 @@ function AuditLogsPage({
                               </div>
                               <div className="min-w-0">
                                 <span className="text-muted">وكيل المستخدم (User Agent):</span>
-                                <p
-                                  dir="ltr"
-                                  className="m-0 mt-1 max-h-[120px] overflow-auto break-all rounded-lg border border-border bg-white px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted"
-                                >
-                                  {log.userAgent || '—'}
-                                </p>
+                                <ScrollArea className="mt-1 max-h-[120px] rounded-lg border border-border bg-white" dir="ltr">
+                                  <p
+                                    dir="ltr"
+                                    className="m-0 break-all px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted"
+                                  >
+                                    {log.userAgent || '—'}
+                                  </p>
+                                </ScrollArea>
                               </div>
                             </div>
                           </div>

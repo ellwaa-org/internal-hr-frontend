@@ -479,7 +479,6 @@ function SettingsPage({
               {roleLabel(profile.role)}
             </span>
             <span>كود الموظف: {profile.employeeCode}</span>
-            {profile.points > 0 ? <span>النقاط: {profile.points}</span> : null}
           </div>
         </div>
       </div>
@@ -567,19 +566,15 @@ function SettingsPage({
                   rows={3}
                   maxLength={500}
                   disabled={savingProfile}
-                  className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
                 />
               </FieldLabel>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 rounded-[10px] border border-dashed border-border px-3.5 py-3">
+            <div className="mt-4 rounded-[10px] border border-dashed border-border px-3.5 py-3">
               <div className="flex flex-col gap-0.5 text-[13px]">
                 <span className="text-muted">الدور</span>
                 <span className="font-semibold text-foreground">{roleLabel(profile.role)}</span>
-              </div>
-              <div className="flex flex-col gap-0.5 text-[13px]">
-                <span className="text-muted">النقاط</span>
-                <span className="font-semibold tabular-nums text-foreground">{profile.points}</span>
               </div>
             </div>
 

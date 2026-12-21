@@ -51,7 +51,6 @@ export const queryKeys = {
       page: number
       limit: number
       search: string
-      acceptRewards: string
       requireWifiCheck: string
     }) => [...queryKeys.offices.all, 'list', params] as const,
     options: () => [...queryKeys.offices.all, 'options'] as const,

@@ -13,13 +13,14 @@ import {
   type DepartmentRecord,
   type UnassignedPerson,
 } from '@/lib/api'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { hasPermission } from '@/lib/permissions'
 import { queryKeys, QUERY_STALE_TIME_DEFAULT } from '@/lib/query-client'
 import { createDepartmentSchema, updateDepartmentSchema, zodErrorMessage } from '@/lib/schemas'
 import { notify } from '@/lib/toast'
 import { useDialogState } from '@/lib/use-dialog-state'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -32,12 +33,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { FiltersBar, PageHeader, PageShell, PaginationBar, SearchField } from '@/components/ui/page'
+import { loadAllPages } from '@/lib/export/document'
+import { ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
+import { FiltersBar, PageHeader, PageShell, SearchField } from '@/components/ui/page'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Table, TableMessage, TableSection, Td, TdActions, Th, ThActions, Tr } from '@/components/ui/table'
 import { DepartmentPicker } from '@/features/departments/DepartmentPicker'
 
-const PAGE_SIZE = 20
 const NO_PARENT = 'none'
 
 type Modal =
@@ -55,7 +58,8 @@ function DepartmentsPage({
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
-  const [page, setPage] = usePageParam()
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const [search, setSearch] = useState('')
   const [withoutAdmin, setWithoutAdmin] = useState(false)
   const [modal, setModal] = useState<Modal | null>(null)
@@ -82,8 +86,8 @@ function DepartmentsPage({
   )
 
   const listParams = useMemo(
-    () => ({ page, limit: PAGE_SIZE, search: search.trim(), withoutAdmin }),
-    [page, search, withoutAdmin],
+    () => ({ page, limit, search: search.trim(), withoutAdmin }),
+    [page, limit, search, withoutAdmin],
   )
   const departmentsQuery = useQuery({
     queryKey: queryKeys.departments.list(listParams),
@@ -108,11 +112,6 @@ function DepartmentsPage({
   const totalPages = Math.max(1, departmentsQuery.data?.totalPages ?? 1)
   const unassigned = unassignedQuery.data?.data ?? []
   const columns = canEditRows ? 4 : 3
-  const pageLabel =
-    total === 0
-      ? 'لا توجد نتائج'
-      : `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} من ${total}`
-
   const formDialog = useDialogState(modal?.type === 'form' ? modal : null)
   const deleteDialog = useDialogState(modal?.type === 'delete' ? modal : null)
   const assignDialog = useDialogState(modal?.type === 'assign' ? modal : null)
@@ -143,12 +142,33 @@ function DepartmentsPage({
         title="الإدارات"
         subtitle="لكل إدارة مسؤول يتابع موظفيها، ولكل موظف إدارة واحدة على الأقل"
         action={
-          canCreate ? (
-            <Button type="button" variant="primary" fullOnMobile onClick={() => setModal({ type: 'form' })}>
-              <Plus />
-              إضافة إدارة
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <ListExport
+              title="قائمة الإدارات"
+              filters={[
+                ['البحث', search.trim()],
+                ['العرض', withoutAdmin && 'الإدارات التي بلا مسؤول فقط'],
+              ]}
+              columns={[
+                { header: 'الإدارة', value: (dept) => dept.name, width: 26 },
+                { header: 'تابعة لـ', value: (dept) => dept.parentName, width: 22 },
+                { header: 'المسؤول', value: (dept) => dept.admin?.fullName ?? 'بلا مسؤول', width: 24 },
+                { header: 'عدد الموظفين', value: (dept) => dept.usersCount, width: 12, compact: true },
+              ]}
+              load={() =>
+                loadAllPages((params) =>
+                  listDepartments(token, { search: listParams.search || undefined, withoutAdmin, ...params }),
+                )
+              }
+              onError={handleApiError}
+            />
+            {canCreate && (
+              <Button type="button" variant="primary" fullOnMobile onClick={() => setModal({ type: 'form' })}>
+                <Plus />
+                إضافة إدارة
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -156,23 +176,25 @@ function DepartmentsPage({
         <section className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4" aria-label="موظفون بلا إدارة">
           <h2 className="m-0 text-sm font-bold text-foreground">موظفون بلا إدارة ({unassigned.length})</h2>
           <p className="mb-3 mt-1 text-[13px] text-muted">اختر إدارة لكل موظف حتى يظهر لمسؤولها.</p>
-          <ul className="m-0 grid max-h-64 list-none grid-cols-2 gap-2 overflow-auto p-0 max-[720px]:grid-cols-1">
-            {unassigned.map((person) => (
-              <li
-                key={person.userId ?? person.centralUserId}
-                className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2"
-              >
-                <span className="flex min-w-0 items-baseline gap-2 text-sm text-foreground">
-                  <span className="truncate">{person.fullName}</span>
-                  {person.employeeCode && <span className="text-xs text-muted">{person.employeeCode}</span>}
-                </span>
-                <Button type="button" size="sm" variant="secondary" onClick={() => setModal({ type: 'assign', person })}>
-                  <UserPlus />
-                  تعيين إدارة
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <ScrollArea className="max-h-64">
+            <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 max-[720px]:grid-cols-1">
+              {unassigned.map((person) => (
+                <li
+                  key={person.userId ?? person.centralUserId}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2"
+                >
+                  <span className="flex min-w-0 items-baseline gap-2 text-sm text-foreground">
+                    <span className="truncate">{person.fullName}</span>
+                    {person.employeeCode && <span className="text-xs text-muted">{person.employeeCode}</span>}
+                  </span>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setModal({ type: 'assign', person })}>
+                    <UserPlus />
+                    تعيين إدارة
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
         </section>
       )}
       {unassignedQuery.data?.complete === false && (
@@ -204,13 +226,11 @@ function DepartmentsPage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={departmentsQuery.isFetching}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={departmentsQuery.isFetching}
           />
         }
       >

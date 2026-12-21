@@ -37,6 +37,7 @@ import {
   type UpdateUserInput,
   type UserRecord,
 } from '@/lib/api'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { hasPermission, roleLabel } from '@/lib/permissions'
@@ -48,16 +49,18 @@ import {
 } from '@/lib/schemas'
 import { notify } from '@/lib/toast'
 import { useDialogState } from '@/lib/use-dialog-state'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { loadAllPages, type ExportColumn } from '@/lib/export/document'
+import { ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
   SearchField,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, TdActions, Th, ThActions, Tr } from '@/components/ui/table'
@@ -117,6 +120,38 @@ const CONFIRM_LOADING: Record<ConfirmAction, string> = {
   'reset-device': 'جارٍ إعادة تعيين الجهاز...',
 }
 
+/** Each department once, marked when the employee is its admin. */
+function DepartmentsCell({ user }: { user: UserRecord }) {
+  const managed = user.managedDepartments ?? []
+  const own = user.departments ?? []
+  // An admin may run a department they are not a member of.
+  const all = [...own, ...managed.filter((d) => !own.some(({ id }) => id === d.id))]
+  if (all.length === 0) return <span className="font-semibold text-amber-800">بلا إدارة</span>
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {all.map((d) => (
+        <span key={d.id} className="flex items-center gap-1.5 whitespace-nowrap">
+          {d.name}
+          {managed.some(({ id }) => id === d.id) && (
+            <span className="rounded-md bg-neutral-900 px-1.5 py-0.5 text-xs font-medium text-white">المسؤول</span>
+          )}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+const EXPORT_COLUMNS: ExportColumn<UserRecord>[] = [
+  { header: 'الاسم', value: (user) => user.fullName, width: 20 },
+  { header: 'كود الموظف', value: (user) => user.employeeCode, width: 10, compact: true },
+  { header: 'الدور', value: (user) => (user.roles?.length ? user.roles : [user.role]).map(roleLabel).join('، '), width: 13 },
+  { header: 'الإدارة', value: (user) => user.departments?.map((d) => d.name).join('، '), width: 17 },
+  { header: 'مسؤول عن', value: (user) => user.managedDepartments?.map((d) => d.name).join('، '), width: 14 },
+  { header: 'الهاتف', value: (user) => user.phoneNumber, width: 14, compact: true },
+  { header: 'البريد', value: (user) => user.email, width: 23 },
+  { header: 'الحالة', value: (user) => (user.isActive ? 'نشط' : 'متوقف'), width: 9, compact: true },
+]
+
 function EmployeesPage({
   token,
   permissions,
@@ -129,8 +164,8 @@ function EmployeesPage({
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
-  const [page, setPage] = usePageParam()
-  const [limit] = useState(20)
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | string>('all')
   const [departmentFilter, setDepartmentFilter] = useState('all')
@@ -181,19 +216,17 @@ function EmployeesPage({
     [page, limit, search, roleFilter, statusFilter, departmentFilter],
   )
 
+  const userFilters = {
+    search: search.trim() || undefined,
+    role: roleFilter === 'all' ? undefined : roleFilter,
+    isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
+    departmentId: departmentFilter === 'all' ? undefined : Number(departmentFilter),
+  }
   const usersQuery = useQuery({
     queryKey: queryKeys.users.list(listParams),
     staleTime: QUERY_STALE_TIME_FREQUENT,
     refetchInterval: QUERY_STALE_TIME_FREQUENT,
-    queryFn: () =>
-      listUsers(token, {
-        page,
-        limit,
-        search: search.trim() || undefined,
-        role: roleFilter === 'all' ? undefined : roleFilter,
-        isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
-        departmentId: departmentFilter === 'all' ? undefined : Number(departmentFilter),
-      }),
+    queryFn: () => listUsers(token, { ...userFilters, page, limit }),
   })
 
   const officesQuery = useQuery({
@@ -335,21 +368,27 @@ function EmployeesPage({
     }
   }
 
-  const pageLabel = useMemo(() => {
-    if (total === 0) return 'لا توجد نتائج'
-    const from = (page - 1) * limit + 1
-    const to = Math.min(page * limit, total)
-    return `${from}–${to} من ${total}`
-  }, [page, limit, total])
-
   return (
     <PageShell>
       <PageHeader
         title="الموظفون"
         subtitle={canReadEveryone ? 'إدارة حسابات الموظفين والصلاحيات' : `موظفو ${managedDepartments.map((d) => d.name).join('، ')}`}
         action={
-          canCreate ? (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ListExport
+              title="قائمة الموظفين"
+              filters={[
+                ['البحث', search.trim()],
+                ['الدور', roleFilter !== 'all' && roleLabel(roleFilter)],
+                ['الإدارة', departmentFilter !== 'all' && departments.find((d) => String(d.id) === departmentFilter)?.name],
+                ['الحالة', statusFilter !== 'all' && (statusFilter === 'active' ? 'نشط' : 'متوقف')],
+              ]}
+              columns={EXPORT_COLUMNS}
+              load={() => loadAllPages((params) => listUsers(token, { ...userFilters, ...params }))}
+              onError={handleApiError}
+            />
+            {canCreate ? (
+            <>
               <Button
                 type="button"
                 onClick={() => setModal({ type: 'restore' })}
@@ -363,8 +402,9 @@ function EmployeesPage({
                 <Plus />
                 إضافة موظف
               </Button>
-            </div>
-          ) : undefined
+            </>
+            ) : null}
+          </div>
         }
       />
 
@@ -487,13 +527,11 @@ function EmployeesPage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={loading}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={loading}
           />
         }
       >
@@ -503,10 +541,10 @@ function EmployeesPage({
               <Th>الاسم</Th>
               <Th>كود الموظف</Th>
               <Th>الدور</Th>
+              <Th>الإدارة</Th>
               <Th>الهاتف</Th>
               <Th>البريد</Th>
               <Th>الحالة</Th>
-              <Th>النقاط</Th>
               <Th>الجهاز</Th>
               <ThActions>إجراءات</ThActions>
             </tr>
@@ -525,13 +563,9 @@ function EmployeesPage({
                   <Td>
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="font-semibold text-foreground">{user.fullName}</span>
-                      {user.departments?.length ? (
-                        <span className="truncate text-xs text-muted">
-                          {[user.departments.map((d) => d.name).join('، '), officeNamesOf(user)].filter(Boolean).join(' · ')}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-amber-800">بلا إدارة</span>
-                      )}
+                      {user.offices?.length ? (
+                        <span className="text-xs text-muted">{officeNamesOf(user)}</span>
+                      ) : null}
                     </div>
                   </Td>
                   <Td>
@@ -551,7 +585,10 @@ function EmployeesPage({
                       ))}
                     </span>
                   </Td>
-                  <Td className="whitespace-nowrap text-muted">{user.phoneNumber || '—'}</Td>
+                  <Td>
+                    <DepartmentsCell user={user} />
+                  </Td>
+                  <Td className="whitespace-nowrap">{user.phoneNumber || '—'}</Td>
                   <Td>
                     <span className="block max-w-[240px] truncate text-muted" title={user.email || undefined}>
                       {user.email || '—'}
@@ -567,8 +604,7 @@ function EmployeesPage({
                       {user.isActive ? 'نشط' : 'متوقف'}
                     </span>
                   </Td>
-                  <Td className="tabular-nums">{user.points}</Td>
-                  <Td className="text-muted">{user.deviceId ? 'مربوط' : '—'}</Td>
+                  <Td>{user.deviceId ? 'مربوط' : '—'}</Td>
                   <TdActions>
                     {hasRowActions ? (
                       <DropdownMenu>
@@ -1034,7 +1070,6 @@ function EmployeeFormDialog({
   const [bio, setBio] = useState(
     (draft?.bio ?? user?.bio ?? '') as string,
   )
-  const [points, setPoints] = useState(String(draft?.points ?? user?.points ?? 0))
   const [isActive, setIsActive] = useState(draft?.isActive ?? user?.isActive ?? true)
   const [selectedOfficeIds, setSelectedOfficeIds] = useState<string[]>(() => {
     const fromDraft = draft?.officeIds
@@ -1085,7 +1120,6 @@ function EmployeeFormDialog({
       phoneNumber: phoneNumber === user?.phoneNumber ? undefined : phoneNumber,
       email,
       employeeCode,
-      points: Number(points),
       officeIds: resolvedOfficeIds,
       departmentIds: departmentsUnchanged ? undefined : departmentIds,
       isActive,
@@ -1206,16 +1240,7 @@ function EmployeeFormDialog({
                 <span>الاسم الكامل *</span>
                 <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
               </label>
-              <label className="flex flex-col gap-1.5 text-[13px] text-muted">
-                <span>النقاط</span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={points}
-                  onChange={(e) => setPoints(e.target.value)}
-                />
-              </label>
-              <label className="flex flex-row items-center gap-2.5 pt-7 text-[13px] text-muted">
+              <label className="col-span-full flex flex-row items-center gap-2.5 text-[13px] text-muted">
                 <Checkbox
                   checked={isActive}
                   onCheckedChange={(checked) => setIsActive(checked === true)}
@@ -1234,37 +1259,39 @@ function EmployeeFormDialog({
           <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
             <span>المكاتب</span>
             <p className="m-0 text-xs text-muted">يمكن تعيين الموظف لأكثر من مكتب في الوقت نفسه.</p>
-            <div className="grid max-h-[180px] grid-cols-2 gap-1.5 overflow-auto rounded-[10px] border border-border bg-white p-2.5 max-[720px]:grid-cols-1">
-              {offices.length === 0 ? (
-                <span className="col-span-full text-xs text-muted">لا توجد مكاتب بعد</span>
-              ) : (
-                offices.map((o) => {
-                  const value = String(o.id)
-                  const checked = selectedOfficeIds.includes(value)
-                  return (
-                    <label
-                      key={o.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-sm text-foreground hover:bg-hover"
-                    >
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(next) => {
-                          setSelectedOfficeIds((prev) =>
-                            next === true
-                              ? prev.includes(value)
-                                ? prev
-                                : [...prev, value]
-                              : prev.filter((id) => id !== value),
-                          )
-                        }}
-                        id={`employee-office-${o.id}`}
-                      />
-                      <span className="truncate">{o.name}</span>
-                    </label>
-                  )
-                })
-              )}
-            </div>
+            <ScrollArea className="max-h-[180px] rounded-[10px] border border-border bg-white">
+              <div className="grid grid-cols-2 gap-1.5 p-2.5 max-[720px]:grid-cols-1">
+                {offices.length === 0 ? (
+                  <span className="col-span-full text-xs text-muted">لا توجد مكاتب بعد</span>
+                ) : (
+                  offices.map((o) => {
+                    const value = String(o.id)
+                    const checked = selectedOfficeIds.includes(value)
+                    return (
+                      <label
+                        key={o.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-sm text-foreground hover:bg-hover"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(next) => {
+                            setSelectedOfficeIds((prev) =>
+                              next === true
+                                ? prev.includes(value)
+                                  ? prev
+                                  : [...prev, value]
+                                : prev.filter((id) => id !== value),
+                            )
+                          }}
+                          id={`employee-office-${o.id}`}
+                        />
+                        <span className="truncate">{o.name}</span>
+                      </label>
+                    )
+                  })
+                )}
+              </div>
+            </ScrollArea>
           </div>
 
           <label className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
@@ -1275,7 +1302,7 @@ function EmployeeFormDialog({
               placeholder="اختياري"
               rows={3}
               maxLength={500}
-              className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
+              className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
             />
           </label>
 

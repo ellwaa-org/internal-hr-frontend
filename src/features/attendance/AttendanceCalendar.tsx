@@ -20,6 +20,7 @@ import {
   toIsoDate,
   todayIsoDate,
 } from '@/lib/datetime'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
 import { isWeekendDay, useWeekendDays } from '@/lib/use-system-settings'
@@ -317,7 +318,7 @@ export function AttendanceCalendar({
               key={label}
               className={cn(
                 'pb-1 text-center text-[10px] font-semibold text-muted',
-                label === 'الجمعة' && 'text-neutral-400',
+                label === 'الجمعة' && 'text-neutral-500',
               )}
             >
               {label}
@@ -408,23 +409,25 @@ export function AttendanceCalendar({
           {filteredDays.length === 0 ? (
             <p className="m-0 text-[12px] text-muted">لا توجد أيام بهذه الحالة في هذه الدورة.</p>
           ) : (
-            <ul className="m-0 flex max-h-44 list-none flex-col gap-1.5 overflow-auto p-0">
-              {filteredDays.map((day) => (
-                <li key={day.iso}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(day.iso)}
-                    className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-transparent px-1.5 py-1 text-start text-[12px] text-foreground hover:bg-hover',
-                      day.iso === selectedDate && 'bg-neutral-100',
-                    )}
-                  >
-                    <span>{formatDate(day.iso)}</span>
-                    <DaySummary records={day.records} status={activeStatus} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <ScrollArea className="max-h-44">
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {filteredDays.map((day) => (
+                  <li key={day.iso}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate(day.iso)}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-transparent px-1.5 py-1 text-start text-[12px] text-foreground hover:bg-hover',
+                        day.iso === selectedDate && 'bg-neutral-100',
+                      )}
+                    >
+                      <span>{formatDate(day.iso)}</span>
+                      <DaySummary records={day.records} status={activeStatus} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </ScrollArea>
           )}
         </div>
       ) : selectedDay ? (

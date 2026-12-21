@@ -2,6 +2,20 @@ import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createLeaveRequest, listLeaveRequests, reviewLeaveRequest, type LeaveRequest } from '@/lib/api'
 import { ApiError } from '@/lib/errors'
+import { formatDate } from '@/lib/datetime'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Field, Input } from '@/components/ui/input'
+import { ListExport } from '@/components/ui/export-menu'
+import { PageHeader, PageShell } from '@/components/ui/page'
+
+const STATUS = {
+  approved: { label: 'معتمدة', className: 'bg-success-soft text-success' },
+  rejected: { label: 'مرفوضة', className: 'bg-danger-soft text-red-700' },
+  pending: { label: 'قيد المراجعة', className: 'bg-warning-soft text-warning' },
+}
+
+const cardClass = 'rounded-2xl border border-border bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-[720px]:p-4'
 
 export default function LeavePage({ token, permissions, role, managesDepartments }: { token: string; permissions: string[]; role: string; managesDepartments: boolean }) {
   const canReview = role === 'ADMIN'
@@ -31,23 +45,115 @@ export default function LeavePage({ token, permissions, role, managesDepartments
     catch { setError('تعذر تسجيل القرار. قد يكون الطلب قد تمت مراجعته أو لا تملك صلاحية مراجعته.') }
     finally { setBusy(false) }
   }
-  const rows = (data: LeaveRequest[], showEmployee: boolean, allowReview: boolean) => data.length === 0
-    ? <p className="py-4 text-sm text-slate-500">لا توجد طلبات.</p>
-    : <ul className="divide-y">{data.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-      <div><p className="font-semibold">{row.startDate} — {row.endDate}</p><p className="mt-1 text-slate-500">{row.reason} {showEmployee && `· ${row.employeeName ?? `رقم الموظف ${row.userId}`}`}</p></div>
-      <div className="flex items-center gap-2"><span>{row.status === 'approved' ? 'معتمدة' : row.status === 'rejected' ? 'مرفوضة' : 'قيد المراجعة'}</span>{allowReview && row.status === 'pending' && <><button type="button" disabled={busy} onClick={() => review(row.id, 'approved')} className="rounded border px-3 py-1">موافقة</button><button type="button" disabled={busy} onClick={() => review(row.id, 'rejected')} className="rounded border px-3 py-1">رفض</button></>}</div>
-    </li>)}</ul>
-  return <div className="mx-auto max-w-5xl space-y-5 p-4" dir="rtl">
-    <div><h1 className="text-2xl font-bold">الإجازات</h1><p className="mt-1 text-sm text-slate-500">قدّم طلب إجازة وتابع حالة مراجعته.</p></div>
-    {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-2">
-      <label className="space-y-1 text-sm"><span>من</span><input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className="block w-full rounded-lg border p-2" /></label>
-      <label className="space-y-1 text-sm"><span>إلى</span><input type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="block w-full rounded-lg border p-2" /></label>
-      <label className="space-y-1 text-sm sm:col-span-2"><span>السبب</span><textarea required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className="block w-full rounded-lg border p-2" /></label>
-      {canSubmitForOthers && <label className="space-y-1 text-sm sm:col-span-2"><span>كود الموظف (اختياري؛ اتركه فارغًا لطلب إجازتك)</span><input type="text" maxLength={50} value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} className="block w-full rounded-lg border p-2" /></label>}
-      <button disabled={busy || !reason.trim()} className="w-fit rounded-lg bg-blue-800 px-5 py-2 text-sm text-white disabled:opacity-50">إرسال الطلب</button>
-    </form>
-    <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">طلباتي</h2>{mine.isLoading ? <p>جارٍ التحميل…</p> : mine.isError ? <p role="alert">تعذر تحميل الطلبات.</p> : rows(mine.data ?? [], false, false)}</section>
-    {canViewAll && <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">طلبات الإجازات</h2>{all.isLoading ? <p>جارٍ التحميل…</p> : all.isError ? <p role="alert">تعذر تحميل الطلبات.</p> : rows(all.data ?? [], true, canReview)}</section>}
-  </div>
+  const rows = (data: LeaveRequest[], showEmployee: boolean, allowReview: boolean) =>
+    data.length === 0 ? (
+      <p className="m-0 mt-3 text-sm text-muted">لا توجد طلبات.</p>
+    ) : (
+      <ul className="m-0 mt-2 list-none divide-y divide-border p-0">
+        {data.map((row) => {
+          const status = STATUS[row.status as keyof typeof STATUS] ?? STATUS.pending
+          return (
+            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-sm">
+              <div className="min-w-0">
+                <p className="m-0 font-semibold tabular-nums">
+                  {row.startDate} — {row.endDate}
+                </p>
+                <p className="m-0 mt-1 text-muted">
+                  {row.reason} {showEmployee && `· ${row.employeeName ?? `رقم الموظف ${row.userId}`}`}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={cn('inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-semibold', status.className)}>
+                  {status.label}
+                </span>
+                {allowReview && row.status === 'pending' && (
+                  <>
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => review(row.id, 'approved')}>
+                      موافقة
+                    </Button>
+                    <Button size="sm" disabled={busy} onClick={() => review(row.id, 'rejected')}>
+                      رفض
+                    </Button>
+                  </>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    )
+
+  const list = (title: string, query: typeof mine, showEmployee: boolean, allowReview: boolean) => (
+    <section className={cardClass}>
+      <h2 className="m-0 text-base font-bold">{title}</h2>
+      {query.isLoading ? (
+        <p className="m-0 mt-3 text-sm text-muted">جارٍ التحميل…</p>
+      ) : query.isError ? (
+        <p role="alert" className="m-0 mt-3 text-sm text-red-700">
+          تعذر تحميل الطلبات.
+        </p>
+      ) : (
+        rows(query.data ?? [], showEmployee, allowReview)
+      )}
+    </section>
+  )
+
+  return (
+    <PageShell>
+      <PageHeader
+        title="الإجازات"
+        subtitle="قدّم طلب إجازة وتابع حالة مراجعته."
+        action={
+          <ListExport
+            title={canViewAll ? 'طلبات الإجازات' : 'طلبات إجازاتي'}
+            filters={[]}
+            columns={[
+              ...(canViewAll
+                ? [{ header: 'الموظف', value: (row: LeaveRequest) => row.employeeName ?? `رقم الموظف ${row.userId}`, width: 22 }]
+                : []),
+              { header: 'من', value: (row) => formatDate(row.startDate), width: 25, compact: true },
+              { header: 'إلى', value: (row) => formatDate(row.endDate), width: 25, compact: true },
+              { header: 'السبب', value: (row) => row.reason, width: 34 },
+              { header: 'الحالة', value: (row) => STATUS[row.status].label, width: 18, compact: true },
+            ]}
+            load={() => listLeaveRequests(token, canViewAll)}
+            onError={(err, fallback) => setError(err instanceof ApiError ? err.message : fallback)}
+          />
+        }
+      />
+      {error && (
+        <p role="alert" className="m-0 rounded-[10px] bg-danger-soft p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <form onSubmit={submit} className={cn(cardClass, 'grid gap-4 sm:grid-cols-2')}>
+        <Field label="من">
+          <Input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </Field>
+        <Field label="إلى">
+          <Input type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+        </Field>
+        <Field label="السبب" className="sm:col-span-2">
+          <textarea
+            required
+            maxLength={500}
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="w-full rounded-[10px] border border-border bg-white p-3 text-sm text-foreground outline-none transition-[border-color,box-shadow] focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)]"
+          />
+        </Field>
+        {canSubmitForOthers && (
+          <Field label="كود الموظف (اختياري؛ اتركه فارغًا لطلب إجازتك)" className="sm:col-span-2">
+            <Input maxLength={50} value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} />
+          </Field>
+        )}
+        <Button type="submit" variant="primary" fullOnMobile disabled={busy || !reason.trim()} className="w-fit">
+          إرسال الطلب
+        </Button>
+      </form>
+      {list('طلباتي', mine, false, false)}
+      {canViewAll && list('طلبات الإجازات', all, true, canReview)}
+    </PageShell>
+  )
 }

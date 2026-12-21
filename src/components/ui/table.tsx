@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 
 export function TableSection({
@@ -17,9 +18,9 @@ export function TableSection({
         className,
       )}
     >
-      <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain" dir="rtl">
+      <ScrollArea orientation="horizontal" viewportClassName="overscroll-x-contain">
         {children}
-      </div>
+      </ScrollArea>
       {footer ? (
         <div className="border-t border-border bg-[#fcfcfc] px-4 py-3 max-[720px]:px-3">{footer}</div>
       ) : null}
@@ -27,18 +28,7 @@ export function TableSection({
   )
 }
 
-export function TableWrap({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        'w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-2xl border border-border bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-[720px]:rounded-xl',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
+/** Inside a table, secondary text (`text-muted`, `text-xs`) is darker and larger than elsewhere, so rows stay readable. */
 export function Table({
   className,
   compact = false,
@@ -47,7 +37,7 @@ export function Table({
   return (
     <table
       className={cn(
-        'w-full border-collapse text-sm',
+        'w-full border-collapse text-sm [--color-muted:#404040] [--text-xs:13px]',
         compact ? 'min-w-[520px]' : 'min-w-[960px]',
         className,
       )}
@@ -60,7 +50,7 @@ export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElemen
   return (
     <th
       className={cn(
-        'sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-[#f7f7f8] px-4 py-3 text-start align-middle text-xs font-semibold tracking-wide text-muted max-[720px]:px-3 max-[720px]:py-2.5',
+        'sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-[#f7f7f8] px-4 py-3 text-start align-middle text-[13px] font-bold text-foreground max-[720px]:px-3 max-[720px]:py-2.5',
         className,
       )}
       {...props}
@@ -84,7 +74,7 @@ export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElemen
   return (
     <td
       className={cn(
-        'border-b border-border px-4 py-3.5 text-start align-middle text-[13px] text-foreground max-[720px]:px-3 max-[720px]:py-3 max-[720px]:text-xs',
+        'border-b border-border px-4 py-3.5 text-start align-middle text-sm font-medium text-foreground max-[720px]:px-3 max-[720px]:py-3',
         className,
       )}
       {...props}

@@ -1,3 +1,4 @@
+import { ScrollArea } from '@/components/ui/scroll-area'
 import type { DepartmentRecord } from '@/lib/api'
 import { Checkbox } from '@/components/ui/checkbox'
 
@@ -22,24 +23,26 @@ export function DepartmentPicker({
   }
 
   return (
-    <div className="grid max-h-[180px] gap-0.5 overflow-auto rounded-[10px] border border-border bg-white p-2.5">
-      {departments.length === 0 ? (
-        <span className="text-xs text-muted">لا توجد إدارات بعد. أضِف إدارة من صفحة الإدارات أولاً.</span>
-      ) : (
-        departments.map((department) => (
-          <label
-            key={department.id}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-sm text-foreground hover:bg-hover ${department.parentId ? 'ms-6' : ''}`}
-          >
-            <Checkbox
-              checked={value.includes(department.id)}
-              onCheckedChange={(checked) => toggle(department, checked === true)}
-              disabled={disabled}
-            />
-            <span className="truncate">{department.name}</span>
-          </label>
-        ))
-      )}
-    </div>
+    <ScrollArea className="max-h-[180px] rounded-[10px] border border-border bg-white">
+      <div className="grid gap-0.5 p-2.5">
+        {departments.length === 0 ? (
+          <span className="text-xs text-muted">لا توجد إدارات بعد. أضِف إدارة من صفحة الإدارات أولاً.</span>
+        ) : (
+          departments.map((department) => (
+            <label
+              key={department.id}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-sm text-foreground hover:bg-hover ${department.parentId ? 'ms-6' : ''}`}
+            >
+              <Checkbox
+                checked={value.includes(department.id)}
+                onCheckedChange={(checked) => toggle(department, checked === true)}
+                disabled={disabled}
+              />
+              <span className="truncate">{department.name}</span>
+            </label>
+          ))
+        )}
+      </div>
+    </ScrollArea>
   )
 }

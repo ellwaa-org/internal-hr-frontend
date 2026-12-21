@@ -1,7 +1,6 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 
 export function SearchField({
   className,
@@ -19,7 +18,7 @@ export function SearchField({
       <input
         type="search"
         className={cn(
-          'min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-400',
+          'min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-500',
           inputClassName,
         )}
         {...props}
@@ -68,45 +67,6 @@ export function FiltersBar({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-2">
       {children}
-    </div>
-  )
-}
-
-export function PaginationBar({
-  info,
-  page,
-  totalPages,
-  disabled,
-  onPrev,
-  onNext,
-}: {
-  info: string
-  page: number
-  totalPages: number
-  disabled?: boolean
-  onPrev: () => void
-  onNext: () => void
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-2.5">
-      <span className="text-[13px] text-muted">{info}</span>
-      <div className="flex items-center gap-2 max-[720px]:w-full max-[720px]:justify-between [&_button]:max-[720px]:flex-1">
-        <Button type="button" variant="secondary" size="sm" disabled={disabled || page <= 1} onClick={onPrev}>
-          السابق
-        </Button>
-        <span className="min-w-16 text-center text-[13px] tabular-nums text-muted">
-          {page} / {totalPages}
-        </span>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={disabled || page >= totalPages}
-          onClick={onNext}
-        >
-          التالي
-        </Button>
-      </div>
     </div>
   )
 }

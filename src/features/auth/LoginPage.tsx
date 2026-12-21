@@ -68,7 +68,7 @@ function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-white p-6 max-[480px]:items-start max-[480px]:px-4 max-[480px]:pt-10">
+    <div className="flex min-h-svh items-center justify-center bg-background p-6 max-[480px]:items-start max-[480px]:px-4 max-[480px]:pt-10">
       <form
         className="flex w-full max-w-[400px] flex-col items-center gap-4 rounded-2xl border border-border bg-white px-9 py-10 shadow-elevated max-[480px]:gap-3.5 max-[480px]:rounded-[14px] max-[480px]:px-5 max-[480px]:py-7"
         onSubmit={(e) => void handleSubmit(e)}
@@ -92,7 +92,7 @@ function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
             onChange={(e) => setEmployeeCode(e.target.value)}
             autoComplete="username"
             placeholder="أدخل كود الموظف"
-            className="box-border w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-3 text-[15px] text-foreground transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-black focus:shadow-[0_0_0_3px_rgba(0,0,0,0.08)] focus:outline-none"
+            className="box-border w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-3 text-[15px] text-foreground transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-black focus:shadow-[0_0_0_3px_rgba(0,0,0,0.08)] focus:outline-none"
           />
         </label>
 
@@ -106,7 +106,7 @@ function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               placeholder="أدخل كلمة المرور"
-              className="box-border w-full rounded-lg border border-neutral-300 bg-white py-3 ps-3.5 pe-11 text-[15px] text-foreground transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-black focus:shadow-[0_0_0_3px_rgba(0,0,0,0.08)] focus:outline-none"
+              className="box-border w-full rounded-lg border border-neutral-300 bg-white py-3 ps-3.5 pe-11 text-[15px] text-foreground transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-black focus:shadow-[0_0_0_3px_rgba(0,0,0,0.08)] focus:outline-none"
             />
             <button
               type="button"

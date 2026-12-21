@@ -1,8 +1,8 @@
 ﻿import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  CalendarRange,
   CircleStop,
-  Download,
   ExternalLink,
   Eye,
   Loader2,
@@ -38,17 +38,19 @@ import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { updateFieldTaskSchema, zodErrorMessage } from '@/lib/schemas'
 import { notify } from '@/lib/toast'
 import { useDialogState } from '@/lib/use-dialog-state'
-import { usePageParam } from '@/lib/use-page-param'
+import { usePagination } from '@/lib/use-pagination'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DayPicker } from '@/components/ui/day-picker'
 import { ExcelExportDialog } from '@/components/ui/excel-export-dialog'
 import { Input } from '@/components/ui/input'
+import { loadAllPages, type ExportColumn } from '@/lib/export/document'
+import { ExportMenuItem, ListExport } from '@/components/ui/export-menu'
+import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
   PageHeader,
   PageShell,
-  PaginationBar,
   SearchField,
 } from '@/components/ui/page'
 import { Table, TableMessage, TableSection, Td, TdActions, Th, ThActions, Tr } from '@/components/ui/table'
@@ -245,6 +247,26 @@ function buildTaskRows(
   return rows
 }
 
+function searchRows(rows: TaskRow[], search: string): TaskRow[] {
+  if (!search) return rows
+  const q = search.toLowerCase()
+  return rows.filter(
+    (row) => row.employeeName.toLowerCase().includes(q) || (row.employeeCode || '').toLowerCase().includes(q),
+  )
+}
+
+const EXPORT_COLUMNS: ExportColumn<TaskRow>[] = [
+  { header: 'الموظف', value: (row) => row.employeeName, width: 19 },
+  { header: 'الكود', value: (row) => row.employeeCode, width: 8, compact: true },
+  { header: 'المكتب', value: (row) => row.officeName, width: 17 },
+  { header: 'المهمة', value: (row) => row.taskName, width: 22 },
+  { header: 'العنوان', value: (row) => row.addressName, width: 26 },
+  { header: 'البداية', value: (row) => row.startedAt && formatTime12(row.startedAt), width: 11, compact: true },
+  { header: 'النهاية', value: (row) => row.endedAt && formatTime12(row.endedAt), width: 11, compact: true },
+  { header: 'المدة', value: (row) => formatDuration(row.workDurationMinutes), width: 14, compact: true },
+  { header: 'الحالة', value: (row) => resolveTaskStatus(row).label, width: 10, compact: true },
+]
+
 function TasksPage({
   token,
   permissions,
@@ -255,8 +277,8 @@ function TasksPage({
   onUnauthorized: () => void
 }) {
   const queryClient = useQueryClient()
-  const [page, setPage] = usePageParam()
-  const [limit] = useState(20)
+  const pagination = usePagination()
+  const { page, limit, setPage } = pagination
   const today = useMemo(() => todayIsoDate(), [])
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
@@ -305,20 +327,19 @@ function TasksPage({
     [page, limit, from, to, dayStatus, officeId],
   )
 
+  const taskFilters = {
+    from: from || undefined,
+    to: to || undefined,
+    dayStatus: dayStatus === 'all' ? undefined : dayStatus,
+    officeId: officeId === 'all' ? undefined : Number(officeId),
+    type: 'task',
+  } as const
   const tasksQuery = useQuery({
     queryKey: queryKeys.attendance.list(listParams),
     staleTime: QUERY_STALE_TIME_FREQUENT,
     refetchInterval: QUERY_STALE_TIME_FREQUENT,
     queryFn: () =>
-      listAttendance(token, {
-        page,
-        limit,
-        from: from || undefined,
-        to: to || undefined,
-        dayStatus: dayStatus === 'all' ? undefined : dayStatus,
-        officeId: officeId === 'all' ? undefined : Number(officeId),
-        type: 'task',
-      }),
+      listAttendance(token, { ...taskFilters, page, limit }),
   })
 
   const officesQuery = useQuery({
@@ -379,15 +400,7 @@ function TasksPage({
     () => (lookupsReady ? buildTaskRows(records, usersById, officesById) : []),
     [lookupsReady, records, usersById, officesById],
   )
-  const rows = useMemo(() => {
-    if (!debouncedUserSearch) return allRows
-    const q = debouncedUserSearch.toLowerCase()
-    return allRows.filter((row) => {
-      const name = row.employeeName.toLowerCase()
-      const code = (row.employeeCode || '').toLowerCase()
-      return name.includes(q) || code.includes(q)
-    })
-  }, [allRows, debouncedUserSearch])
+  const rows = useMemo(() => searchRows(allRows, debouncedUserSearch), [allRows, debouncedUserSearch])
 
   const searching = Boolean(debouncedUserSearch)
   const total = searching ? rows.length : (tasksQuery.data?.total ?? 0)
@@ -397,14 +410,6 @@ function TasksPage({
     usersDirectoryQuery.isLoading ||
     tasksQuery.isLoading ||
     (tasksQuery.isFetching && rows.length === 0)
-
-  const pageLabel = useMemo(() => {
-    if (rows.length === 0) return 'لا توجد نتائج'
-    if (searching) return `${rows.length} نتيجة`
-    const fromIdx = (page - 1) * limit + 1
-    const toIdx = Math.min(page * limit, total)
-    return `${fromIdx}–${toIdx} من ${total}`
-  }, [rows.length, searching, page, limit, total])
 
   const closeModal = () => {
     if (!busy) setModal(null)
@@ -479,16 +484,31 @@ function TasksPage({
         subtitle="متابعة مهام الموظفين خارج المكتب، مع إمكانية التعديل والإغلاق من الإدارة"
         action={
           canExport ? (
-            <Button
-              type="button"
-              disabled={exporting}
-              onClick={() => setExportOpen(true)}
-              variant="primary"
-              fullOnMobile
+            <ListExport
+              title="كشف المهام الخارجية"
+              subtitle={formatDate(from)}
+              filters={[
+                ['الحالة', dayStatus !== 'all' && DAY_STATUS_LABELS[dayStatus]],
+                ['المكتب', officeId !== 'all' && officesById.get(Number(officeId))?.name],
+                ['البحث', debouncedUserSearch],
+              ]}
+              columns={EXPORT_COLUMNS}
+              load={async () => {
+                const found = await loadAllPages((params) =>
+                  listAttendance(token, { ...taskFilters, ...params }),
+                )
+                return searchRows(buildTaskRows(found, usersById, officesById), debouncedUserSearch)
+              }}
+              onError={handleApiError}
             >
-              {exporting ? <Loader2 className="animate-spin" /> : <Download />}
-              تصدير Excel
-            </Button>
+              <DropdownMenuSeparator />
+              <ExportMenuItem
+                icon={<CalendarRange />}
+                label="Excel لفترة محددة"
+                hint="كل البيانات التفصيلية بين تاريخين"
+                onSelect={() => setExportOpen(true)}
+              />
+            </ListExport>
           ) : undefined
         }
       />
@@ -575,13 +595,12 @@ function TasksPage({
 
       <TableSection
         footer={
-          <PaginationBar
-            info={pageLabel}
-            page={searching ? 1 : page}
+          <Pagination
+            pagination={pagination}
+            total={total}
             totalPages={totalPages}
-            disabled={loading || searching}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => p + 1)}
+            loading={loading}
+            allOnOnePage={searching}
           />
         }
       >
@@ -645,14 +664,14 @@ function TasksPage({
                       </span>
                     </div>
                   </Td>
-                  <Td className="whitespace-nowrap text-muted">{formatDate(row.date)}</Td>
-                  <Td className="whitespace-nowrap text-muted" title={formatDateTime(row.startedAt)}>
+                  <Td className="whitespace-nowrap">{formatDate(row.date)}</Td>
+                  <Td className="whitespace-nowrap" title={formatDateTime(row.startedAt)}>
                     {formatTime12(row.startedAt)}
                   </Td>
-                  <Td className="whitespace-nowrap text-muted" title={formatDateTime(row.endedAt)}>
+                  <Td className="whitespace-nowrap" title={formatDateTime(row.endedAt)}>
                     {formatTime12(row.endedAt)}
                   </Td>
-                  <Td className="whitespace-nowrap tabular-nums text-muted">
+                  <Td className="whitespace-nowrap tabular-nums">
                     {formatDuration(row.workDurationMinutes)}
                   </Td>
                   <Td className="whitespace-nowrap">
@@ -1036,7 +1055,7 @@ function TaskEditForm({
             placeholder="اختياري"
             rows={3}
             maxLength={1000}
-            className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
+            className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
           />
         </label>
 
@@ -1104,7 +1123,7 @@ function TaskCloseForm({
             placeholder="سبب الإغلاق أو ملاحظة للإدارة"
             rows={3}
             maxLength={1000}
-            className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-400 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
+            className="min-h-[84px] w-full resize-y rounded-[10px] border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-neutral-500 focus:border-neutral-900 focus:shadow-[0_0_0_2px_rgba(17,17,17,0.12)] disabled:cursor-not-allowed disabled:opacity-55"
           />
         </label>
       </DialogBody>
