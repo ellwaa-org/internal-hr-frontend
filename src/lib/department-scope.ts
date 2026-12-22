@@ -9,6 +9,8 @@ export interface Scope {
   canOpenReports?: boolean
   /** Sees every department, not only their own. */
   seesEveryone?: boolean
+  /** The signed-in person. */
+  userId?: number
 }
 
 /** Given by the dashboard shell around every page. */
@@ -28,4 +30,14 @@ export function useDepartmentScope(everyone: string): string | undefined {
 export function useSeesAllDepartments(): boolean {
   const { permissions, role } = useContext(DepartmentScope)
   return role === 'HR' || role === 'ADMIN' || hasPermission(permissions, 'user.readAll') || hasPermission(permissions, 'attendance.readAll')
+}
+
+/**
+ * Whether the signed-in person may accept or reject this person's late arrivals, early leaves and absences:
+ * HR for anyone, a department admin for their own staff but never for themselves.
+ */
+export function useCanReviewAttendance(): (personId?: number) => boolean {
+  const { departments, permissions, userId } = useContext(DepartmentScope)
+  const hr = hasPermission(permissions, 'attendance.justificationManage')
+  return (personId) => hr || (departments.length > 0 && personId !== userId)
 }

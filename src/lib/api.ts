@@ -1437,6 +1437,11 @@ export async function listUnassignedPeople(token: string): Promise<{ data: Unass
   return { data: body.data.map((row) => unassignedPersonSchema.parse(row)), complete: body.complete }
 }
 
+/** The departments one person is the admin of (empty: none). Refused (409) if a department would be left without an admin. */
+export function setAdminOf(token: string, userId: number, departmentIds: number[]): Promise<unknown> {
+  return request('/department/admin-of', { method: 'PUT', body: JSON.stringify({ userId, departmentIds }) }, token)
+}
+
 export function setPersonDepartments(token: string, person: UnassignedPerson, departmentIds: number[]): Promise<unknown> {
   const who = person.userId !== null ? { userId: person.userId } : { centralUserId: person.centralUserId }
   return request('/department/membership', { method: 'PUT', body: JSON.stringify({ ...who, departmentIds }) }, token)
@@ -2296,4 +2301,28 @@ export async function exportMonthlyReportExcel(
 ): Promise<void> {
   const qs = toQuery({ userId: params.userId, month: params.month })
   await downloadBinary(`/reports/monthly/excel${qs}`, token, `monthly-report-${params.month}.xlsx`)
+}
+
+export type UnansweredPerson = {
+  userId: number
+  fullName: string
+  employeeCode: string
+  late: string[]
+  early: string[]
+  absent: string[]
+  leave: { id: number; startDate: string; endDate: string; days: string[] | null }[]
+}
+
+export type Unanswered = {
+  period: { month: string; from: string; to: string; closed: boolean }
+  total: number
+  departments: { id: number; name: string; admins: { id: number; fullName: string }[]; total: number; people: UnansweredPerson[] }[]
+  /** Department admins' own items, which only HR answers. */
+  forHr: UnansweredPerson[]
+}
+
+/** What still waits for a department admin's answer in a payroll month (their own departments, or all for HR). */
+export async function getUnanswered(token: string, month?: string): Promise<Unanswered> {
+  const body = await request<{ data: Unanswered }>(`/reports/unanswered${toQuery({ month })}`, {}, token)
+  return body.data
 }

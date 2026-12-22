@@ -1,5 +1,5 @@
 import { EmployeeLink } from '@/components/ui/employee-link'
-import { useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
+import { useCanReviewAttendance, useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -32,6 +32,7 @@ import {
   resetUserPassword,
   setUserStatus,
   updateUser,
+  setAdminOf,
   type DepartmentRecord,
   type OfficeOption,
   type RegisterUserInput,
@@ -40,7 +41,7 @@ import {
   type UserRecord,
 } from '@/lib/api'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
+import { ApiError, isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { hasPermission, roleLabel } from '@/lib/permissions'
 import {
@@ -90,13 +91,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { DepartmentPicker } from '@/features/departments/DepartmentPicker'
+import { DepartmentPicker, SimpleDepartmentPicker } from '@/features/departments/DepartmentPicker'
 import { SecurityLogsDialog } from '@/features/employees/SecurityLogsDialog'
 import { PerformanceDialog } from '@/features/employees/PerformanceDialog'
 import { AbsenceStreakPanel } from '@/features/employees/AbsenceStreakPanel'
 import { UserReviewDialog } from '@/features/employees/UserReviewDialog'
 
-type UpdatePayload = UpdateUserInput
+/** `adminOf`: the departments this person runs, sent separately and only when changed. */
+type UpdatePayload = UpdateUserInput & { adminOf?: number[] }
 
 type ModalMode =
   | null
@@ -184,13 +186,15 @@ function EmployeesPage({
   const canViewPerformance = canReadEveryone || managesDepartments
   const canCreate = hasPermission(permissions, 'user.create')
   const canUpdate = hasPermission(permissions, 'user.update')
+  const canSetAdmins = hasPermission(permissions, 'department.update')
   const canToggleStatus = hasPermission(permissions, 'user.toggleStatus')
   const canDelete = hasPermission(permissions, 'user.delete')
   const canResetPassword = hasPermission(permissions, 'user.resetPassword')
   const canResetDevice = hasPermission(permissions, 'user.resetDevice')
   const canReadSecurityLogs = hasPermission(permissions, 'securityLog.read')
   const canListRoles = hasPermission(permissions, 'role.readAll')
-  const canReviewAttendance = hasPermission(permissions, 'attendance.justificationManage')
+  const canReviewPerson = useCanReviewAttendance()
+  const canReviewAttendance = canReviewPerson()
   const hasRowActions =
     canViewPerformance || canUpdate || canToggleStatus || canDelete || canResetPassword || canResetDevice || canReadSecurityLogs || canReviewAttendance
 
@@ -359,7 +363,25 @@ function EmployeesPage({
     setBusy(true)
     const toastId = notify.loading('جارٍ حفظ التغييرات...')
     try {
-      await updateUser(token, user.id, update)
+      const { adminOf, ...fields } = update
+      await updateUser(token, user.id, fields)
+      if (adminOf) {
+        try {
+          await setAdminOf(token, user.id, adminOf)
+        } catch (err) {
+          // The other changes are saved; only "مسؤول إدارة" was refused.
+          if (err instanceof ApiError && err.status === 409) {
+            notify.dismiss(toastId)
+            notify.error(
+              'تم حفظ البيانات، لكن لم يتغير "مسؤول إدارة"',
+              'لا يمكن ترك إدارة بدون مسؤول. اختر لها مسؤولًا آخر أولًا، ثم أزل هذا الموظف منها.',
+            )
+            await invalidateUsers()
+            return
+          }
+          throw err
+        }
+      }
       notify.dismiss(toastId)
       notify.success(`تم تحديث بيانات ${user.fullName}`, 'تم حفظ التغييرات بنجاح.')
       setModal(null)
@@ -675,7 +697,7 @@ function EmployeesPage({
                               سجلات الأمان
                             </DropdownMenuItem>
                           )}
-                          {canReviewAttendance && (
+                          {canReviewPerson(user.id) && (
                             <DropdownMenuItem onSelect={() => setModal({ type: 'review', user })}>
                               <ClipboardCheck />
                               قبول/رفض الغياب والتأخير والانصراف المبكر
@@ -854,6 +876,7 @@ function EmployeesPage({
               roleOptions={roleOptions}
               busy={busy}
               onClose={closeModal}
+              canSetAdmins={canSetAdmins}
               onRequestConfirm={(update) => {
                 const data = updateDialog.data
                 if (!data) return
@@ -1048,6 +1071,7 @@ function EmployeeFormDialog({
   onClose,
   onSubmit,
   onRequestConfirm,
+  canSetAdmins = false,
 }: {
   mode: 'create' | 'update'
   user?: UserRecord
@@ -1059,6 +1083,8 @@ function EmployeeFormDialog({
   onClose: () => void
   onSubmit?: (payload: FormPayload) => Promise<void>
   onRequestConfirm?: (update: UpdatePayload) => void
+  /** May choose the departments this person runs. */
+  canSetAdmins?: boolean
 }) {
   const availableRoles = roleOptions ?? []
   const [fullName, setFullName] = useState(draft?.fullName ?? user?.fullName ?? '')
@@ -1084,6 +1110,8 @@ function EmployeeFormDialog({
     return officeIdsOf(user ?? {}).map(String)
   })
   const currentDepartmentIds = user?.departments?.map((d) => d.id) ?? []
+  const currentAdminOf = user?.managedDepartments?.map((d) => d.id) ?? []
+  const [adminOf, setAdminOfIds] = useState<number[]>(draft?.adminOf ?? currentAdminOf)
   const [departmentIds, setDepartmentIds] = useState<number[]>(draft?.departmentIds ?? currentDepartmentIds)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -1132,13 +1160,15 @@ function EmployeeFormDialog({
       isActive,
       bio,
     })
+    const adminOfUnchanged =
+      adminOf.length === currentAdminOf.length && adminOf.every((id) => currentAdminOf.includes(id))
     if (!parsed.success) {
       const msg = zodErrorMessage(parsed.error)
       setFormError(msg)
       notify.error(msg)
       return
     }
-    onRequestConfirm?.(parsed.data)
+    onRequestConfirm?.({ ...parsed.data, ...(adminOfUnchanged ? {} : { adminOf }) })
   }
 
   return (
@@ -1262,6 +1292,16 @@ function EmployeeFormDialog({
             <span>الإدارات *</span>
             <DepartmentPicker departments={departments} value={departmentIds} onChange={setDepartmentIds} disabled={busy} />
           </div>
+
+          {mode === 'update' && canSetAdmins && (
+            <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
+              <span>مسؤول إدارة</span>
+              <p className="m-0 text-xs text-muted">
+                اختر الإدارات التي يديرها هذا الموظف؛ يرى حضور وإجازات موظفيها فقط. اترك الكل فارغًا ليكون موظفًا عاديًا.
+              </p>
+              <SimpleDepartmentPicker departments={departments} value={adminOf} onChange={setAdminOfIds} disabled={busy} />
+            </div>
+          )}
 
           <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">
             <span>المكاتب</span>

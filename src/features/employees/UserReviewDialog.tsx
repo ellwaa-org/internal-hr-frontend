@@ -103,6 +103,8 @@ export type ReviewDialogUser = {
   absentSevenConsecutiveDays?: boolean
   absenceReviewStatus?: 'pending' | 'approved' | 'rejected' | null
   absentDaysThisMonth?: string[]
+  /** The exact absent days to review (from the monthly report), used as given even when empty. */
+  absentDays?: string[]
   absentDayReviews?: Record<
     string,
     { status: 'pending' | 'approved' | 'rejected'; note: string | null; reviewedAt?: string | null }
@@ -181,6 +183,7 @@ export function UserReviewDialog({
   }, [attendanceQuery.data])
 
   const absentDays = useMemo(() => {
+    if (user?.absentDays) return user.absentDays
     if (user?.absentDaysThisMonth?.length) return user.absentDaysThisMonth
     // Fallback (e.g. opened from the attendance page): derive absent work
     // days from the fetched records — days of the month with no check-in.

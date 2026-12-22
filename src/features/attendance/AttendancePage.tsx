@@ -22,7 +22,7 @@ import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { formatTime12, startOfMonthIso, todayIsoDate, formatDate } from '@/lib/datetime'
 import { monthlyReportPath } from '@/lib/report-period'
 import { useSystemSettings } from '@/lib/use-system-settings'
-import { useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
+import { useCanReviewAttendance, useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
 import { hasPermission } from '@/lib/permissions'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
@@ -419,7 +419,8 @@ function AttendancePage({
 
   const { monthCloseDay: closeDay } = useSystemSettings(token)
   const canExport = hasPermission(permissions, 'attendance.export')
-  const canReviewJustifications = hasPermission(permissions, 'attendance.justificationManage')
+  const canReviewPerson = useCanReviewAttendance()
+  const canReviewJustifications = canReviewPerson()
 
   const handleApiError = useCallback(
     (err: unknown, fallback: string) => {
@@ -906,7 +907,7 @@ function AttendancePage({
                               kind="تأخير"
                               reason={record.lateReason}
                               status={record.lateJustificationStatus}
-                              needsReview={canReviewJustifications && needsLateReview(record)}
+                              needsReview={canReviewPerson(row.userId) && needsLateReview(record)}
                               busyKey={busyId}
                               keyPrefix={`${record.id}-late`}
                               onReview={(next) => void review(record, 'late', next)}
@@ -917,7 +918,7 @@ function AttendancePage({
                               kind="انصراف مبكر"
                               reason={record.earlyLeaveReason}
                               status={record.earlyLeaveJustificationStatus}
-                              needsReview={canReviewJustifications && needsEarlyReview(record)}
+                              needsReview={canReviewPerson(row.userId) && needsEarlyReview(record)}
                               busyKey={busyId}
                               keyPrefix={`${record.id}-early`}
                               onReview={(next) => void review(record, 'early', next)}
@@ -959,7 +960,7 @@ function AttendancePage({
                         >
                           <CalendarDays />
                         </Button>
-                        {canReviewJustifications ? (
+                        {canReviewPerson(row.userId) ? (
                           <Button
                             type="button"
                             variant="ghost"

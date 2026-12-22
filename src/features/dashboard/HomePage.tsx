@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   ChevronUp,
   FileBarChart,
+  Inbox,
   Loader2,
   LogOut,
   Megaphone,
@@ -19,7 +20,8 @@ import {
 } from 'lucide-react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { clearToken, getProfile, logout, type Profile } from '@/lib/api'
+import { clearToken, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
 import { isUnauthorizedError } from '@/lib/errors'
 import { DepartmentScope } from '@/lib/department-scope'
 import { NAV_PATHS, NAV_TITLES, canAccessNavPage, firstAllowedPage, navPageFromPath, seesWholeCompany, type NavPage } from '@/lib/nav'
@@ -72,6 +74,7 @@ const PoliciesPage = lazy(() => import('@/features/policies/PoliciesPage'))
 const PolicyPage = lazy(() => import('@/features/policies/PolicyPage'))
 const PolicyForm = lazy(() => import('@/features/policies/PolicyForm').then((module) => ({ default: module.PolicyForm })))
 const PostsPage = lazy(() => import('@/features/posts/PostsPage'))
+const UnansweredPage = lazy(() => import('@/features/unanswered/UnansweredPage'))
 
 const NAV_ICONS: Record<NavPage, typeof Users> = {
   employees: Users,
@@ -83,13 +86,14 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
   leave: CalendarCheck,
   tasks: Briefcase,
   reports: FileBarChart,
+  unanswered: Inbox,
   roles: ShieldCheck,
   auditLogs: ScrollText,
   settings: Settings,
 }
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
-  { label: 'المتابعة اليومية', pages: ['attendance', 'leave', 'tasks', 'reports'] },
+  { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'leave', 'tasks', 'reports'] },
   { label: 'الشركة', pages: ['policies', 'posts'] },
   { label: 'الإدارة', pages: ['employees', 'departments', 'offices'] },
   { label: 'النظام', pages: ['auditLogs', 'settings'] },
@@ -216,16 +220,25 @@ function RequirePermission({
 
 function HomeShell({
   profile,
+  token,
   onSignOut,
   onRefreshPermissions,
   refreshingPermissions,
 }: {
   profile: Profile
+  token: string
   onSignOut: () => void
   onRefreshPermissions: () => void
   refreshingPermissions: boolean
 }) {
   const { setOpenMobile } = useSidebar()
+  // How many items wait for an answer, shown next to "بانتظار الرد".
+  const waiting = useQuery({
+    queryKey: ['unanswered', 'current'],
+    queryFn: () => getUnanswered(token),
+    enabled: canAccessNavPage(profile, 'unanswered'),
+    staleTime: 60_000,
+  }).data?.total
   const location = useLocation()
   const fallbackPage = firstAllowedPage(profile)
   const page = navPageFromPath(location.pathname) ?? fallbackPage
@@ -267,6 +280,9 @@ function HomeShell({
                           <NavLink to={NAV_PATHS[item]}>
                             <Icon />
                             <SidebarLabel>{NAV_TITLES[item]}</SidebarLabel>
+                            {item === 'unanswered' && waiting ? (
+                              <span className="ms-auto rounded-full bg-warning-soft px-1.5 text-xs font-bold text-warning">{waiting}</span>
+                            ) : null}
                           </NavLink>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -303,6 +319,7 @@ function HomeShell({
                   role: profile?.role,
                   canOpenReports: !!profile && canAccessNavPage(profile, 'reports'),
                   seesEveryone: !!profile && seesWholeCompany(profile),
+                  userId: profile?.id,
                 }}
               >
                 <Outlet />
@@ -411,6 +428,7 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
           element={
             <HomeShell
               profile={profile}
+              token={token}
               onSignOut={handleSignOut}
               onRefreshPermissions={handleRefreshPermissions}
               refreshingPermissions={refreshingPermissions}
@@ -460,6 +478,14 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             element={
               <RequirePermission profile={profile} page="tasks">
                 <TasksPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path={NAV_PATHS.unanswered}
+            element={
+              <RequirePermission profile={profile} page="unanswered">
+                <UnansweredPage token={token} onUnauthorized={handleSignOut} />
               </RequirePermission>
             }
           />
