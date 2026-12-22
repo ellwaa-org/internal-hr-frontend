@@ -2394,3 +2394,64 @@ export async function importEmployees(token: string, rows: ImportSheetRow[], app
   const body = await request<{ data: ImportResult }>('/employees-import', { method: 'POST', body: JSON.stringify({ rows, apply }) }, token)
   return body.data
 }
+
+export type ComplaintKind = 'absence' | 'late' | 'salary' | 'other'
+export type ComplaintStatus = 'pending_department' | 'pending_hr' | 'accepted' | 'partially_accepted' | 'rejected'
+
+export type Complaint = {
+  id: number
+  ref: string
+  userId: number
+  fullName: string
+  employeeCode: string
+  month: string
+  kind: ComplaintKind
+  dates: string[] | null
+  amount: number | null
+  reason: string
+  hasAttachment: boolean
+  attachmentName: string | null
+  status: ComplaintStatus
+  departmentConfirmed: boolean | null
+  departmentNote: string | null
+  departmentReviewerName: string | null
+  departmentReviewedAt: string | null
+  reviewNote: string | null
+  reviewerName: string | null
+  reviewedAt: string | null
+  acceptedDates: string[] | null
+  correctedAmount: number | null
+  createdAt: string
+  overdue: boolean
+}
+
+/** Complaints to review: HR sees all, a department admin their staff's attendance complaints. */
+export async function listComplaints(
+  token: string,
+  filters: { month?: string; status?: string; kind?: string } = {},
+): Promise<Complaint[]> {
+  const body = await request<{ data: Complaint[] }>(`/complaints${toQuery(filters)}`, {}, token)
+  return body.data
+}
+
+export async function complaintsWaitingCount(token: string): Promise<number> {
+  const body = await request<{ data: { count: number } }>('/complaints/waiting-count', {}, token)
+  return body.data.count
+}
+
+export async function reviewComplaint(
+  token: string,
+  id: number,
+  input: { decision: 'confirm' | 'deny' | 'accept' | 'partial' | 'reject'; note?: string; acceptedDates?: string[]; correctedAmount?: number },
+): Promise<Complaint> {
+  const body = await request<{ data: Complaint }>(`/complaints/${id}/review`, { method: 'PATCH', body: JSON.stringify(input) }, token)
+  return body.data
+}
+
+/** Opens a complaint's attachment in a new tab. */
+export async function openComplaintAttachment(token: string, id: number): Promise<void> {
+  const res = await fetchBinary(`/complaints/${id}/attachment`, token)
+  const url = URL.createObjectURL(await res.blob())
+  window.open(url, '_blank', 'noopener')
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}

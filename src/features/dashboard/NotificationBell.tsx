@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, BellRing, Inbox } from 'lucide-react'
+import { Bell, BellRing, Inbox, MessageSquareWarning } from 'lucide-react'
 import type { EmployeeAlert } from '@/lib/api'
 import { dayMonth } from '@/features/reports/report-format'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,9 +12,9 @@ const TEXT: Record<EmployeeAlert['kind'], (a: EmployeeAlert) => string> = {
 }
 
 /** Top-bar bell: open employee alerts and what waits for an answer, each linking to its page. */
-export function NotificationBell({ alerts, waiting }: { alerts?: EmployeeAlert[]; waiting?: number }) {
+export function NotificationBell({ alerts, waiting, complaints }: { alerts?: EmployeeAlert[]; waiting?: number; complaints?: number }) {
   const [open, setOpen] = useState(false)
-  const total = (alerts?.length ?? 0) + (waiting ? 1 : 0)
+  const total = (alerts?.length ?? 0) + (waiting ? 1 : 0) + (complaints ? 1 : 0)
   if (alerts === undefined && waiting === undefined) return null
   const close = () => setOpen(false)
 
@@ -38,6 +38,12 @@ export function NotificationBell({ alerts, waiting }: { alerts?: EmployeeAlert[]
         <div className="border-b border-border px-4 py-3 text-sm font-bold">الإشعارات</div>
         <div className="max-h-[360px] overflow-y-auto py-1">
           {total === 0 ? <p className="m-0 px-4 py-6 text-center text-sm text-muted">لا توجد إشعارات</p> : null}
+          {complaints ? (
+            <Link to="/complaints" onClick={close} className="flex items-start gap-2.5 px-4 py-2.5 text-sm text-foreground no-underline hover:bg-hover">
+              <MessageSquareWarning className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+              <span>{complaints} تظلم بانتظار ردك</span>
+            </Link>
+          ) : null}
           {waiting ? (
             <Link to="/unanswered" onClick={close} className="flex items-start gap-2.5 px-4 py-2.5 text-sm text-foreground no-underline hover:bg-hover">
               <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-warning" />

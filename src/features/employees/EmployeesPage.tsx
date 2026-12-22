@@ -1335,17 +1335,17 @@ function EmployeeFormDialog({
               </div>
               <label className="flex flex-col gap-1.5 text-[13px] text-muted">
                 <span>فترة الاختبار</span>
-                <select
-                  className="h-10 rounded-[10px] border border-border bg-white px-3 text-sm text-foreground"
-                  value={probationStatus}
-                  onChange={(e) => setProbationStatus(e.target.value)}
-                  disabled={busy}
-                >
-                  <option value="">غير محدد</option>
-                  <option value="in_probation">تحت الاختبار</option>
-                  <option value="passed">اجتاز فترة الاختبار</option>
-                  <option value="failed">لم يجتز فترة الاختبار</option>
-                </select>
+                <Select value={probationStatus || 'none'} onValueChange={(v) => setProbationStatus(v === 'none' ? '' : v)} disabled={busy}>
+                  <SelectTrigger aria-label="فترة الاختبار">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">غير محدد</SelectItem>
+                    <SelectItem value="in_probation">تحت الاختبار</SelectItem>
+                    <SelectItem value="passed">اجتاز فترة الاختبار</SelectItem>
+                    <SelectItem value="failed">لم يجتز فترة الاختبار</SelectItem>
+                  </SelectContent>
+                </Select>
               </label>
               <div className="flex flex-col gap-1.5 text-[13px] text-muted">
                 <span>تاريخ توقيع العقد</span>

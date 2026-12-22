@@ -7,6 +7,7 @@ import {
   ChevronUp,
   FileBarChart,
   Inbox,
+  MessageSquareWarning,
   BellRing,
   Loader2,
   LogOut,
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { clearToken, getAlerts, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
+import { clearToken, complaintsWaitingCount, getAlerts, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { NotificationBell } from '@/features/dashboard/NotificationBell'
 import { isUnauthorizedError } from '@/lib/errors'
@@ -78,6 +79,7 @@ const PolicyForm = lazy(() => import('@/features/policies/PolicyForm').then((mod
 const PostsPage = lazy(() => import('@/features/posts/PostsPage'))
 const UnansweredPage = lazy(() => import('@/features/unanswered/UnansweredPage'))
 const AlertsPage = lazy(() => import('@/features/alerts/AlertsPage'))
+const ComplaintsPage = lazy(() => import('@/features/complaints/ComplaintsPage'))
 
 const NAV_ICONS: Record<NavPage, typeof Users> = {
   employees: Users,
@@ -90,6 +92,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
   tasks: Briefcase,
   reports: FileBarChart,
   unanswered: Inbox,
+  complaints: MessageSquareWarning,
   alerts: BellRing,
   roles: ShieldCheck,
   auditLogs: ScrollText,
@@ -97,7 +100,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
 }
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
-  { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'alerts', 'leave', 'tasks', 'reports'] },
+  { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'complaints', 'alerts', 'leave', 'tasks', 'reports'] },
   { label: 'الشركة', pages: ['policies', 'posts'] },
   { label: 'الإدارة', pages: ['employees', 'departments', 'offices'] },
   { label: 'النظام', pages: ['auditLogs', 'settings'] },
@@ -251,7 +254,18 @@ function HomeShell({
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   }).data
-  const counts: Partial<Record<NavPage, number | undefined>> = { unanswered: waiting, alerts: openAlerts?.length }
+  const complaintsWaiting = useQuery({
+    queryKey: ['complaints-waiting'],
+    queryFn: () => complaintsWaitingCount(token),
+    enabled: canAccessNavPage(profile, 'complaints'),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  }).data
+  const counts: Partial<Record<NavPage, number | undefined>> = {
+    unanswered: waiting,
+    alerts: openAlerts?.length,
+    complaints: complaintsWaiting,
+  }
   const location = useLocation()
   const fallbackPage = firstAllowedPage(profile)
   const page = navPageFromPath(location.pathname) ?? fallbackPage
@@ -321,7 +335,11 @@ function HomeShell({
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-5 max-md:gap-2 max-md:px-3">
           <SidebarTrigger />
-          <NotificationBell alerts={openAlerts} waiting={canAccessNavPage(profile, 'unanswered') ? (waiting ?? 0) : undefined} />
+          <NotificationBell
+            alerts={openAlerts}
+            waiting={canAccessNavPage(profile, 'unanswered') ? (waiting ?? 0) : undefined}
+            complaints={complaintsWaiting}
+          />
         </header>
         <ScrollArea className="min-h-0 max-w-full flex-1">
           <main className="p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">
@@ -492,6 +510,14 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             element={
               <RequirePermission profile={profile} page="tasks">
                 <TasksPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path={NAV_PATHS.complaints}
+            element={
+              <RequirePermission profile={profile} page="complaints">
+                <ComplaintsPage token={token} onUnauthorized={handleSignOut} />
               </RequirePermission>
             }
           />
