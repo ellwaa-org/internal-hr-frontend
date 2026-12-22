@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Smartphone,
   ClipboardCheck,
+  FileSpreadsheet,
   Trash2,
   UserPlus,
 } from 'lucide-react'
@@ -98,6 +99,7 @@ import { SecurityLogsDialog } from '@/features/employees/SecurityLogsDialog'
 import { PerformanceDialog } from '@/features/employees/PerformanceDialog'
 import { AbsenceStreakPanel } from '@/features/employees/AbsenceStreakPanel'
 import { UserReviewDialog } from '@/features/employees/UserReviewDialog'
+import { EmployeeImportDialog } from '@/features/employees/EmployeeImportDialog'
 
 /** `adminOf`: the departments this person runs, sent separately and only when changed. */
 type UpdatePayload = UpdateUserInput & { adminOf?: number[] }
@@ -105,6 +107,7 @@ type UpdatePayload = UpdateUserInput & { adminOf?: number[] }
 type ModalMode =
   | null
   | { type: 'create' }
+  | { type: 'import' }
   | { type: 'update'; user: UserRecord; draft?: UpdatePayload }
   | { type: 'confirm-update'; user: UserRecord; update: UpdatePayload }
   | { type: 'reset-password'; user: UserRecord }
@@ -427,6 +430,12 @@ function EmployeesPage({
                 <ArchiveRestore />
                 استعادة موظف محذوف
               </Button>
+              {canUpdate && (
+                <Button type="button" onClick={() => setModal({ type: 'import' })} variant="secondary" fullOnMobile>
+                  <FileSpreadsheet />
+                  رفع بيانات الموظفين
+                </Button>
+              )}
               <Button type="button" onClick={() => setModal({ type: 'create' })} variant="primary" fullOnMobile>
                 <Plus />
                 إضافة موظف
@@ -807,6 +816,19 @@ function EmployeesPage({
               offices={offices}
               onClose={closeModal}
               onUnauthorized={onUnauthorized}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modal?.type === 'import'} onOpenChange={(open) => !open && closeModal()}>
+        <DialogContent size="lg">
+          {modal?.type === 'import' ? (
+            <EmployeeImportDialog
+              token={token}
+              departments={departments.map((d) => d.name)}
+              offices={offices.map((o) => o.name)}
+              onSaved={() => void invalidateUsers()}
             />
           ) : null}
         </DialogContent>

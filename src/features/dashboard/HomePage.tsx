@@ -23,6 +23,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-rou
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { clearToken, getAlerts, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
+import { NotificationBell } from '@/features/dashboard/NotificationBell'
 import { isUnauthorizedError } from '@/lib/errors'
 import { DepartmentScope } from '@/lib/department-scope'
 import { NAV_PATHS, NAV_TITLES, canAccessNavPage, firstAllowedPage, navPageFromPath, seesWholeCompany, type NavPage } from '@/lib/nav'
@@ -241,14 +242,16 @@ function HomeShell({
     queryFn: () => getUnanswered(token),
     enabled: canAccessNavPage(profile, 'unanswered'),
     staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
   }).data?.total
   const openAlerts = useQuery({
     queryKey: ['alerts', 'open'],
     queryFn: () => getAlerts(token, 'open'),
     enabled: canAccessNavPage(profile, 'alerts'),
     staleTime: 60_000,
-  }).data?.length
-  const counts: Partial<Record<NavPage, number | undefined>> = { unanswered: waiting, alerts: openAlerts }
+    refetchInterval: 5 * 60_000,
+  }).data
+  const counts: Partial<Record<NavPage, number | undefined>> = { unanswered: waiting, alerts: openAlerts?.length }
   const location = useLocation()
   const fallbackPage = firstAllowedPage(profile)
   const page = navPageFromPath(location.pathname) ?? fallbackPage
@@ -318,6 +321,7 @@ function HomeShell({
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
         <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-5 max-md:gap-2 max-md:px-3">
           <SidebarTrigger />
+          <NotificationBell alerts={openAlerts} waiting={canAccessNavPage(profile, 'unanswered') ? (waiting ?? 0) : undefined} />
         </header>
         <ScrollArea className="min-h-0 max-w-full flex-1">
           <main className="p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">

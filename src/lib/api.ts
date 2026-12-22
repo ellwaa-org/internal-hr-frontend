@@ -2363,3 +2363,34 @@ export function closeAlert(
 ): Promise<unknown> {
   return request(`/alerts/${id}/close`, { method: 'PATCH', body: JSON.stringify(input) }, token)
 }
+
+export type ImportSheetRow = {
+  row: number
+  employeeCode?: string
+  fullName?: string
+  phoneNumber?: string
+  departments?: string
+  offices?: string
+  hireDate?: string
+  contractDate?: string
+  contractMonths?: string
+}
+
+export type ImportResult = {
+  rows: {
+    row: number
+    employeeCode: string
+    fullName: string
+    action: 'create' | 'update' | 'unchanged' | 'error'
+    errors: string[]
+    changes: Record<string, { from: unknown; to: unknown }>
+    saved?: boolean
+  }[]
+  summary: { create: number; update: number; unchanged: number; error: number; saved: number }
+}
+
+/** Check (apply=false) or save (apply=true) employee rows read from HR's sheet. */
+export async function importEmployees(token: string, rows: ImportSheetRow[], apply: boolean): Promise<ImportResult> {
+  const body = await request<{ data: ImportResult }>('/employees-import', { method: 'POST', body: JSON.stringify({ rows, apply }) }, token)
+  return body.data
+}
