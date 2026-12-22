@@ -8,6 +8,7 @@ import {
   FileBarChart,
   Inbox,
   MessageSquareWarning,
+  Banknote,
   BellRing,
   Loader2,
   LogOut,
@@ -80,6 +81,7 @@ const PostsPage = lazy(() => import('@/features/posts/PostsPage'))
 const UnansweredPage = lazy(() => import('@/features/unanswered/UnansweredPage'))
 const AlertsPage = lazy(() => import('@/features/alerts/AlertsPage'))
 const ComplaintsPage = lazy(() => import('@/features/complaints/ComplaintsPage'))
+const PayrollPage = lazy(() => import('@/features/payroll/PayrollPage'))
 
 const NAV_ICONS: Record<NavPage, typeof Users> = {
   employees: Users,
@@ -93,6 +95,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
   reports: FileBarChart,
   unanswered: Inbox,
   complaints: MessageSquareWarning,
+  payroll: Banknote,
   alerts: BellRing,
   roles: ShieldCheck,
   auditLogs: ScrollText,
@@ -102,7 +105,7 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
   { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'complaints', 'alerts', 'leave', 'tasks', 'reports'] },
   { label: 'الشركة', pages: ['policies', 'posts'] },
-  { label: 'الإدارة', pages: ['employees', 'departments', 'offices'] },
+  { label: 'الإدارة', pages: ['employees', 'payroll', 'departments', 'offices'] },
   { label: 'النظام', pages: ['auditLogs', 'settings'] },
 ]
 
@@ -510,6 +513,14 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             element={
               <RequirePermission profile={profile} page="tasks">
                 <TasksPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path={NAV_PATHS.payroll}
+            element={
+              <RequirePermission profile={profile} page="payroll">
+                <PayrollPage token={token} onUnauthorized={handleSignOut} />
               </RequirePermission>
             }
           />

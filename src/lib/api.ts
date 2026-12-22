@@ -2189,6 +2189,8 @@ export interface SystemSettings {
   monthCloseDay: number
   /** Weekly days off as JS weekday numbers (0 = Sunday … 5 = Friday, 6 = Saturday). */
   weekendDays: number[]
+  /** Complaints about a payroll month can be sent until this many days after it closes. */
+  complaintDays: number
 }
 
 export async function getSystemSettings(token: string): Promise<SystemSettings> {
@@ -2454,4 +2456,60 @@ export async function openComplaintAttachment(token: string, id: number): Promis
   const url = URL.createObjectURL(await res.blob())
   window.open(url, '_blank', 'noopener')
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/* ---------- Payslips (مفردات المرتب) ---------- */
+
+export type PayslipItems = Record<string, number | string | null>
+export type PayslipField = { key: string; label: string; group: 'earning' | 'deduction' | 'total' | 'count' | 'info' | 'note' }
+export type PayslipSheetRow = { row: number; employeeCode?: string; name?: string } & Record<string, string | number | null | undefined>
+export type PayslipUploadRow = {
+  row: number
+  employeeCode: string
+  name: string
+  userId: number | null
+  fullName: string | null
+  net: number | null
+  problems: string[]
+  items: PayslipItems
+}
+export type PayslipUpload = {
+  month: string
+  rows: PayslipUploadRow[]
+  summary: { rows: number; ready: number; problems: number; replacing: number; saved: number }
+}
+export type PayslipMonth = { month: string; count: number; totalPaid: number; uploadedAt: string }
+export type Payslip = {
+  id: number
+  userId: number
+  month: string
+  items: PayslipItems
+  fullName: string
+  employeeCode: string
+  uploadedAt: string
+}
+
+export async function getPayslipFields(token: string): Promise<PayslipField[]> {
+  return (await request<{ data: PayslipField[] }>('/payslips/fields', {}, token)).data
+}
+
+export async function uploadPayslips(token: string, month: string, rows: PayslipSheetRow[], apply: boolean): Promise<PayslipUpload> {
+  const body = await request<{ data: PayslipUpload }>(
+    '/payslips/upload',
+    { method: 'POST', body: JSON.stringify({ month, rows, apply }) },
+    token,
+  )
+  return body.data
+}
+
+export async function getPayslipMonths(token: string): Promise<PayslipMonth[]> {
+  return (await request<{ data: PayslipMonth[] }>('/payslips/months', {}, token)).data
+}
+
+export async function getPayslips(token: string, month: string): Promise<Payslip[]> {
+  return (await request<{ data: Payslip[] }>(`/payslips${toQuery({ month })}`, {}, token)).data
+}
+
+export async function deletePayslipMonth(token: string, month: string): Promise<number> {
+  return (await request<{ data: { removed: number } }>(`/payslips/${month}`, { method: 'DELETE' }, token)).data.removed
 }

@@ -167,6 +167,12 @@ function SystemSettingsCard({ token, onUnauthorized }: { token: string; onUnauth
   })
   const saved = settingsQuery.data?.monthCloseDay
   const savedWeekend = settingsQuery.data?.weekendDays
+  const savedComplaintDays = settingsQuery.data?.complaintDays
+  const [complaintDraft, setComplaintDraft] = useState<string | null>(null)
+  const complaintDays = complaintDraft ?? (savedComplaintDays !== undefined ? String(savedComplaintDays) : '')
+  const complaintParsed = Number(complaintDays)
+  const complaintValid = Number.isInteger(complaintParsed) && complaintParsed >= 0 && complaintParsed <= 31
+  const complaintChanged = savedComplaintDays !== undefined && complaintParsed !== savedComplaintDays
   // null = untouched: inputs show the saved values until the user edits them.
   const [draft, setDraft] = useState<string | null>(null)
   const [weekendDraft, setWeekendDraft] = useState<number[] | null>(null)
@@ -182,11 +188,11 @@ function SystemSettingsCard({ token, onUnauthorized }: { token: string; onUnauth
   const parsed = Number(closeDay)
   const closeDayValid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 31
   const weekendValid = weekend.length < 7
-  const valid = closeDayValid && weekendValid
+  const valid = closeDayValid && weekendValid && complaintValid
   const closeDayChanged = saved !== undefined && parsed !== saved
   const weekendChanged =
     savedWeekend !== undefined && [...weekend].sort().join() !== [...savedWeekend].sort().join()
-  const dirty = valid && (closeDayChanged || weekendChanged)
+  const dirty = valid && (closeDayChanged || weekendChanged || complaintChanged)
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -204,10 +210,12 @@ function SystemSettingsCard({ token, onUnauthorized }: { token: string; onUnauth
       const next = await updateSystemSettings(token, {
         ...(closeDayChanged ? { monthCloseDay: parsed } : {}),
         ...(weekendChanged ? { weekendDays: weekend } : {}),
+        ...(complaintChanged ? { complaintDays: complaintParsed } : {}),
       })
       queryClient.setQueryData(queryKeys.settings.all, next)
       setDraft(null)
       setWeekendDraft(null)
+      setComplaintDraft(null)
       // Day-off rules change absences, streaks and reports everywhere.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.reports.all }),
@@ -262,6 +270,22 @@ function SystemSettingsCard({ token, onUnauthorized }: { token: string; onUnauth
               </>
             ) : null}{' '}
             إذا كان الشهر أقصر يُستخدم آخر يوم فيه.
+          </p>
+          <FieldLabel htmlFor="settings-complaint-days" label="مهلة التظلم بعد إغلاق الشهر (أيام)" hint="الافتراضي 7">
+            <Input
+              id="settings-complaint-days"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={31}
+              value={complaintDays}
+              onChange={(e) => setComplaintDraft(e.target.value)}
+              disabled={settingsQuery.isLoading || saving}
+              className="tabular-nums"
+            />
+          </FieldLabel>
+          <p className="m-0 text-[13px] leading-relaxed text-muted">
+            يستطيع الموظف تقديم تظلم عن الشهر حتى هذا العدد من الأيام بعد يوم إغلاقه.
           </p>
         </div>
 

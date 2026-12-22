@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getSystemSettings, type SystemSettings } from '@/lib/api'
 import { queryKeys } from '@/lib/query-client'
 
-export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = { monthCloseDay: 28, weekendDays: [5] }
+export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = { monthCloseDay: 28, weekendDays: [5], complaintDays: 7 }
 
 /** Company-wide settings, falling back to the defaults while loading or on error. */
 export function useSystemSettings(token: string | null | undefined): SystemSettings {
