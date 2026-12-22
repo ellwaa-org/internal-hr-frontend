@@ -21,6 +21,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-rou
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { clearToken, getProfile, logout, type Profile } from '@/lib/api'
 import { isUnauthorizedError } from '@/lib/errors'
+import { DepartmentScope } from '@/lib/department-scope'
 import { NAV_PATHS, NAV_TITLES, canAccessNavPage, firstAllowedPage, navPageFromPath, type NavPage } from '@/lib/nav'
 import { hasPermission, roleLabel } from '@/lib/permissions'
 import { useApiError } from '@/features/policies/use-api-error'
@@ -88,9 +89,10 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
 }
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
+  { label: 'المتابعة اليومية', pages: ['attendance', 'leave', 'tasks', 'reports'] },
   { label: 'الشركة', pages: ['policies', 'posts'] },
-  { label: 'الرئيسية', pages: ['employees', 'departments', 'offices', 'auditLogs'] },
-  { label: 'العمليات', pages: ['attendance', 'leave', 'tasks', 'reports', 'settings'] },
+  { label: 'الإدارة', pages: ['employees', 'departments', 'offices'] },
+  { label: 'النظام', pages: ['auditLogs', 'settings'] },
 ]
 
 function initialsOf(name: string): string {
@@ -294,7 +296,9 @@ function HomeShell({
         <ScrollArea className="min-h-0 max-w-full flex-1">
           <main className="p-7 max-md:px-3 max-md:pt-3.5 max-md:pb-5">
             <Suspense fallback={<Loader2 className="mx-auto h-6 w-6 animate-spin text-muted" aria-label="جارٍ التحميل" />}>
-              <Outlet />
+              <DepartmentScope.Provider value={{ departments: (profile?.managedDepartments ?? []).map(({ name }) => name), permissions: profile?.permissions ?? [], role: profile?.role }}>
+                <Outlet />
+              </DepartmentScope.Provider>
             </Suspense>
           </main>
         </ScrollArea>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Loader2, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react'
 import {
   createDepartment,
   deleteDepartment,
@@ -152,7 +152,7 @@ function DepartmentsPage({
               columns={[
                 { header: 'الإدارة', value: (dept) => dept.name, width: 26 },
                 { header: 'تابعة لـ', value: (dept) => dept.parentName, width: 22 },
-                { header: 'المسؤول', value: (dept) => dept.admin?.fullName ?? 'بلا مسؤول', width: 24 },
+                { header: 'المسؤولون', value: (dept) => dept.admins.map(({ fullName }) => fullName).join('، ') || 'بلا مسؤول', width: 28 },
                 { header: 'عدد الموظفين', value: (dept) => dept.usersCount, width: 12, compact: true },
               ]}
               load={() =>
@@ -259,11 +259,15 @@ function DepartmentsPage({
                     {dept.parentName && <span className="block text-xs text-muted">تابعة لـ {dept.parentName}</span>}
                   </Td>
                   <Td>
-                    {dept.admin ? (
-                      <>
-                        {dept.admin.fullName}
-                        {!dept.admin.isActive && <span className="ms-2 text-xs text-red-700">حساب متوقف</span>}
-                      </>
+                    {dept.admins.length ? (
+                      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+                        {dept.admins.map((admin) => (
+                          <li key={admin.id}>
+                            {admin.fullName}
+                            {!admin.isActive && <span className="ms-2 text-xs text-red-700">حساب متوقف</span>}
+                          </li>
+                        ))}
+                      </ul>
                     ) : (
                       <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
                         بلا مسؤول
@@ -394,7 +398,7 @@ function DepartmentForm({
 }) {
   const [name, setName] = useState(department?.name ?? '')
   const [parentId, setParentId] = useState(NO_PARENT)
-  const [adminId, setAdminId] = useState(department?.admin ? String(department.admin.id) : '')
+  const [adminIds, setAdminIds] = useState<number[]>(department?.admins.map(({ id }) => id) ?? [])
   const [formError, setFormError] = useState<string | null>(null)
 
   const peopleQuery = useQuery({
@@ -414,20 +418,21 @@ function DepartmentForm({
     keywords: user.employeeCode,
   }))
   // Someone deactivated since they were chosen still shows by name.
-  const admin = department?.admin
-  if (admin && !people.some((person) => person.value === String(admin.id))) {
-    people.unshift({ value: String(admin.id), label: admin.fullName, keywords: admin.employeeCode })
+  for (const admin of department?.admins ?? []) {
+    if (!people.some((person) => person.value === String(admin.id))) {
+      people.unshift({ value: String(admin.id), label: admin.fullName, keywords: admin.employeeCode })
+    }
   }
+  const nameOf = (id: number) => people.find((person) => person.value === String(id))?.label ?? `#${id}`
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    const adminUserId = adminId ? Number(adminId) : undefined
-    const adminChanged = adminUserId !== department?.admin?.id
+    const adminsChanged = adminIds.join() !== (department?.admins.map(({ id }) => id).join() ?? '')
     const parsed = department
-      ? updateDepartmentSchema.safeParse({ name, adminUserId: adminChanged ? adminUserId : undefined })
+      ? updateDepartmentSchema.safeParse({ name, adminUserIds: adminsChanged ? adminIds : undefined })
       : createDepartmentSchema.safeParse({
           name,
-          adminUserId,
+          adminUserIds: adminIds,
           parentId: parentId === NO_PARENT ? null : Number(parentId),
         })
     if (!parsed.success) {
@@ -446,7 +451,7 @@ function DepartmentForm({
     <form onSubmit={handleSubmit}>
       <DialogHeader>
         <DialogTitle>{department ? `تعديل ${department.name}` : 'إضافة إدارة'}</DialogTitle>
-        <DialogDescription>يرى مسؤول الإدارة موظفيها وحضورهم وتقاريرهم، دون تعديل أي بيانات، ويصبح مديرها في نظام التذاكر.</DialogDescription>
+        <DialogDescription>يرى كل مسؤول موظفي الإدارة وحضورهم وتقاريرهم، دون تعديل أي بيانات. المسؤول الأول يصبح مديرها في نظام التذاكر.</DialogDescription>
       </DialogHeader>
       <DialogBody className="grid gap-3">
         <label className="flex flex-col gap-1.5 text-[13px] text-muted">
@@ -454,17 +459,35 @@ function DepartmentForm({
           <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} autoFocus maxLength={120} />
         </label>
         <div className="flex flex-col gap-1.5 text-[13px] text-muted">
-          <span>مسؤول الإدارة *</span>
+          <span>مسؤولو الإدارة *</span>
+          {adminIds.length > 0 && (
+            <ul aria-label="المسؤولون المختارون" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+              {adminIds.map((id) => (
+                <li key={id} className="inline-flex items-center gap-1 rounded-full border border-border bg-hover py-1 ps-3 pe-1 text-[13px] text-foreground">
+                  {nameOf(id)}
+                  <button
+                    type="button"
+                    aria-label={`إزالة ${nameOf(id)}`}
+                    disabled={busy}
+                    onClick={() => setAdminIds(adminIds.filter((other) => other !== id))}
+                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-neutral-200 hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <SearchableSelect
-            value={adminId}
-            onValueChange={setAdminId}
-            options={people}
-            placeholder={peopleQuery.isLoading ? 'جارٍ تحميل الموظفين...' : 'اختر موظفاً'}
+            value=""
+            onValueChange={(value) => value && setAdminIds([...adminIds, Number(value)])}
+            options={people.filter((person) => !adminIds.includes(Number(person.value)))}
+            placeholder={peopleQuery.isLoading ? 'جارٍ تحميل الموظفين...' : adminIds.length ? 'إضافة مسؤول آخر' : 'اختر موظفاً'}
             searchPlaceholder="بحث بالاسم أو الكود..."
             disabled={busy || peopleQuery.isLoading}
-            aria-label="مسؤول الإدارة"
+            aria-label="إضافة مسؤول"
           />
-          <span className="text-xs">لا يظهر هنا من لم يفتح نظام الموارد البشرية من قبل.</span>
+          <span className="text-xs">يمكن أن يكون للإدارة أكثر من مسؤول. لا يظهر هنا من لم يفتح نظام الموارد البشرية من قبل.</span>
         </div>
         {!department && (
           <div className="flex flex-col gap-1.5 text-[13px] text-muted">

@@ -25,13 +25,9 @@ export function PolicyForm({ token, policy, onError }: {
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  // One title and one text. Older policies already written in both languages keep both, so nothing is lost.
-  const bilingual = Boolean(policy?.titleAr || policy?.contentAr)
   const [kind, setKind] = useState(policy?.kind ?? 'written')
   const [title, setTitle] = useState(policy?.title ?? '')
-  const [titleAr, setTitleAr] = useState(policy?.titleAr ?? '')
   const [content, setContent] = useState(policy?.content ?? EMPTY_TEXT)
-  const [contentAr, setContentAr] = useState(policy?.contentAr ?? EMPTY_TEXT)
   const [everyone, setEveryone] = useState(policy?.forEveryone ?? true)
   const [departmentIds, setDepartmentIds] = useState(policy?.departments.map(({ id }) => id) ?? [])
   const [isPublic, setIsPublic] = useState(Boolean(policy?.publicToken))
@@ -79,8 +75,8 @@ export function PolicyForm({ token, policy, onError }: {
   }
 
   const missing = [
-    !title.trim() && !(bilingual && titleAr.trim()) && 'عنوان السياسة',
-    kind === 'written' && !hasText(content) && !(bilingual && hasText(contentAr)) && 'نص السياسة',
+    !title.trim() && 'عنوان السياسة',
+    kind === 'written' && !hasText(content) && 'نص السياسة',
     kind === 'file' && !file && !policy?.fileId && 'الملف',
     !everyone && departmentIds.length === 0 && 'إدارة واحدة على الأقل',
   ].filter(Boolean)
@@ -91,22 +87,14 @@ export function PolicyForm({ token, policy, onError }: {
     setSaving(true)
     try {
       const shared = {
-        title: title.trim() || titleAr.trim(),
+        title: title.trim(),
         departmentIds: everyone ? [] : departmentIds,
         changeNote: changeNote.trim() || null,
         isPublic,
       }
-      // The main text may be empty only while an Arabic one takes its place.
-      const arabicOnly = bilingual && !hasText(content)
       const input = kind === 'file'
         ? { ...shared, kind, fileId: file ? (await uploadPolicyFile(token, file)).id : undefined }
-        : {
-            ...shared,
-            kind,
-            titleAr: titleAr.trim() || null,
-            content: arabicOnly ? contentAr : content,
-            contentAr: bilingual && !arabicOnly && hasText(contentAr) ? contentAr : null,
-          }
+        : { ...shared, kind, content }
       const result = policy ? await updatePolicy(token, policy.id, input, policy.version) : await createPolicy(token, input)
       saved.current = true
       notify.success(policy ? 'تم حفظ السياسة' : 'تم نشر السياسة')
@@ -140,25 +128,13 @@ export function PolicyForm({ token, policy, onError }: {
             ))}
           </div>
         )}
-        {bilingual && (
-          <label className="flex flex-col gap-2"><span className={label}>العنوان بالعربية</span>
-            <Input value={titleAr} maxLength={255} disabled={saving} dir="auto" className="h-12 text-base" onChange={(event) => change(setTitleAr)(event.target.value)} />
-          </label>
-        )}
-        <label className="flex flex-col gap-2"><span className={label}>{bilingual ? 'العنوان بالإنجليزية' : 'عنوان السياسة'}</span>
+        <label className="flex flex-col gap-2"><span className={label}>عنوان السياسة</span>
           <Input value={title} maxLength={255} disabled={saving} dir={title ? 'auto' : 'rtl'} placeholder="مثال: لائحة الحضور والانصراف" className="h-12 text-base" onChange={(event) => change(setTitle)(event.target.value)} />
         </label>
         {kind === 'written' ? (
-          <>
-            {bilingual && (
-              <div className="flex min-w-0 flex-col gap-2"><span className={label}>النص بالعربية</span>
-                <PolicyEditor token={token} label="النص بالعربية" value={contentAr} onChange={change(setContentAr)} disabled={saving} />
-              </div>
-            )}
-            <div className="flex min-w-0 flex-col gap-2"><span className={label}>{bilingual ? 'النص بالإنجليزية' : 'نص السياسة'}</span>
-              <PolicyEditor token={token} label={bilingual ? 'النص بالإنجليزية' : 'نص السياسة'} value={content} onChange={change(setContent)} disabled={saving} />
-            </div>
-          </>
+          <div className="flex min-w-0 flex-col gap-2"><span className={label}>نص السياسة</span>
+            <PolicyEditor token={token} label="نص السياسة" value={content} onChange={change(setContent)} disabled={saving} />
+          </div>
         ) : (
           <div className="flex flex-col gap-2">
             <span className={label}>الملف</span>

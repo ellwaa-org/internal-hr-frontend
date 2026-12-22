@@ -21,6 +21,7 @@ import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
 import { formatTime12, startOfMonthIso, todayIsoDate, formatDate } from '@/lib/datetime'
 import { monthlyReportPath } from '@/lib/report-period'
 import { useSystemSettings } from '@/lib/use-system-settings'
+import { useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
 import { hasPermission } from '@/lib/permissions'
 import { queryKeys, QUERY_STALE_TIME_FREQUENT } from '@/lib/query-client'
 import { notify } from '@/lib/toast'
@@ -394,6 +395,8 @@ function AttendancePage({
   permissions: string[]
   onUnauthorized: () => void
 }) {
+  const departmentScope = useDepartmentScope('attendance.readAll')
+  const seesAllDepartments = useSeesAllDepartments()
   const queryClient = useQueryClient()
   const today = useMemo(() => todayIsoDate(), [])
   const pagination = usePagination()
@@ -654,6 +657,7 @@ function AttendancePage({
     <PageShell>
       <PageHeader
         title="الحضور والانصراف"
+        scope={departmentScope}
         subtitle="حضور وانصراف الموظفين لليوم المحدد — اضغط على أي رقم للتصفية"
         action={
           canExport ? (
@@ -731,6 +735,7 @@ function AttendancePage({
           aria-label="بحث باسم الموظف"
         />
 
+        {offices.length > 0 && (
         <Select
           value={officeId}
           onValueChange={(value) => {
@@ -753,7 +758,9 @@ function AttendancePage({
             ))}
           </SelectContent>
         </Select>
+        )}
 
+        {seesAllDepartments && (
         <Select
           value={departmentId}
           onValueChange={(value) => {
@@ -776,6 +783,7 @@ function AttendancePage({
             ))}
           </SelectContent>
         </Select>
+        )}
 
         {status !== 'all' ? (
           <Button

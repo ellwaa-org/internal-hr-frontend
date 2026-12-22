@@ -1,3 +1,4 @@
+import { useDepartmentScope } from '@/lib/department-scope'
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createLeaveRequest, listLeaveRequests, reviewLeaveRequest, type LeaveRequest } from '@/lib/api'
@@ -18,6 +19,7 @@ const STATUS = {
 const cardClass = 'rounded-2xl border border-border bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] max-[720px]:p-4'
 
 export default function LeavePage({ token, permissions, role, managesDepartments }: { token: string; permissions: string[]; role: string; managesDepartments: boolean }) {
+  const departmentScope = useDepartmentScope('attendance.readAll')
   const canReview = role === 'ADMIN'
   const canViewAll = canReview || role === 'HR' || managesDepartments
   const canSubmitForOthers = permissions.includes('attendance.justificationManage')
@@ -102,6 +104,7 @@ export default function LeavePage({ token, permissions, role, managesDepartments
     <PageShell>
       <PageHeader
         title="الإجازات"
+        scope={departmentScope}
         subtitle="قدّم طلب إجازة وتابع حالة مراجعته."
         action={
           <ListExport

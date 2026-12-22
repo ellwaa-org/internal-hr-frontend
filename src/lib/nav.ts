@@ -1,17 +1,18 @@
 import { hasAnyPermission, type Permission, type PermissionHolder } from './permissions'
 
-type NavUser = PermissionHolder & { managedDepartments?: unknown[]; canAccessDashboard?: boolean }
+type NavUser = PermissionHolder & { managedDepartments?: unknown[]; canAccessDashboard?: boolean; role?: string }
 
+/** In sidebar order; the first one a person can open is where they land. */
 export const NAV_PAGES = [
-  'employees',
-  'departments',
-  'offices',
   'attendance',
-  'policies',
-  'posts',
   'leave',
   'tasks',
   'reports',
+  'policies',
+  'posts',
+  'employees',
+  'departments',
+  'offices',
   'roles',
   'auditLogs',
   'settings',
@@ -74,6 +75,11 @@ const DEPARTMENT_ADMIN_PAGES: readonly NavPage[] = ['employees', 'attendance', '
 /** All that someone without dashboard access sees; the API limits it to their own departments. */
 const EVERYONE_PAGES: readonly NavPage[] = ['policies', 'posts']
 
+/** HR, system admins and anyone allowed to read every employee or every attendance. */
+function seesWholeCompany(user: NavUser): boolean {
+  return user.role === 'HR' || user.role === 'ADMIN' || hasAnyPermission(user, 'user.readAll', 'attendance.readAll')
+}
+
 export function navPageFromPath(pathname: string): NavPage | null {
   const normalized = pathname.replace(/\/+$/, '') || '/'
   for (const page of NAV_PAGES) {
@@ -85,6 +91,8 @@ export function navPageFromPath(pathname: string): NavPage | null {
 /** Access decision for a nav entry / route — permissions only, never role names. */
 export function canAccessNavPage(user: NavUser | null | undefined, page: NavPage): boolean {
   if (user?.canAccessDashboard === false && !EVERYONE_PAGES.includes(page)) return false
+  // A department admin who is not HR or a system admin sees their department's pages and nothing else.
+  if (user?.managedDepartments?.length && !seesWholeCompany(user)) return DEPARTMENT_ADMIN_PAGES.includes(page) || EVERYONE_PAGES.includes(page)
   if (user?.managedDepartments?.length && DEPARTMENT_ADMIN_PAGES.includes(page)) return true
   const required = NAV_PERMISSIONS[page]
   if (!required || required.length === 0) return true
@@ -95,7 +103,8 @@ export function visibleNavPages(user: NavUser | null | undefined): NavPage[] {
   return NAV_PAGES.filter((page) => canAccessNavPage(user, page))
 }
 
-/** Landing page for redirects — first page the user can open (everyone can open policies). */
+/** Landing page after signing in: department admins start on their department's attendance, everyone else on the first page they can open. */
 export function firstAllowedPage(user: NavUser | null | undefined): NavPage {
+  if (user?.managedDepartments?.length && canAccessNavPage(user, 'attendance')) return 'attendance'
   return visibleNavPages(user)[0] ?? 'policies'
 }

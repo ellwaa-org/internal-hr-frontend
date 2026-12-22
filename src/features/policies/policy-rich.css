@@ -11,9 +11,9 @@
 .policy-rich :is(ul, ol) { margin: 0.6em 0; padding-inline-start: 1.5rem; }
 .policy-rich ul { list-style: disc; }
 .policy-rich ol { list-style: decimal; }
-/* A list follows the language of its items, so the bullets sit on the right side. */
-.policy-rich :is(ul, ol):has(> li > :dir(ltr)) { direction: ltr; }
-.policy-rich :is(ul, ol):has(> li > :dir(rtl)) { direction: rtl; }
+/* A list in one language reads in that language; in a mixed list each item puts its bullet on its own side. */
+.policy-rich :is(ul, ol):has(> li > :dir(ltr)):not(:has(> li > :dir(rtl))) { direction: ltr; }
+.policy-rich :is(ul, ol):has(> li > :dir(rtl)):has(> li > :dir(ltr)) > li:has(> :dir(ltr)) { direction: ltr; margin-left: 1.5rem; }
 .policy-rich li { margin: 0.25em 0; }
 /* Empty blocks start in the direction of the page. */
 .policy-rich [dir='auto']:is(:empty, :has(> br.ProseMirror-trailingBreak:only-child)) { direction: inherit; }
@@ -26,3 +26,4 @@
 .policy-rich blockquote { border-inline-start: 3px solid var(--color-border); color: var(--color-muted); margin: 0.75em 0; padding-inline-start: 1rem; }
 .policy-rich code { background: var(--color-hover); border-radius: 0.3em; font-size: 0.875em; padding: 0.1em 0.4em; }
 .policy-rich hr { border: none; border-top: 1px solid var(--color-border); margin: 1.5em 0; }
+.policy-rich .tableWrapper { overflow-x: auto; }

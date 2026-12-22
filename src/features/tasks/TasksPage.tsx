@@ -24,6 +24,7 @@ import {
   type UserRecord,
 } from '@/lib/api'
 import { isForbiddenError, isUnauthorizedError } from '@/lib/errors'
+import { useDepartmentScope } from '@/lib/department-scope'
 import { hasPermission } from '@/lib/permissions'
 import {
   formatDate,
@@ -276,6 +277,7 @@ function TasksPage({
   permissions: string[]
   onUnauthorized: () => void
 }) {
+  const departmentScope = useDepartmentScope('attendance.readAll')
   const queryClient = useQueryClient()
   const pagination = usePagination()
   const { page, limit, setPage } = pagination
@@ -481,6 +483,7 @@ function TasksPage({
     <PageShell>
       <PageHeader
         title="المهام الخارجية"
+        scope={departmentScope}
         subtitle="متابعة مهام الموظفين خارج المكتب، مع إمكانية التعديل والإغلاق من الإدارة"
         action={
           canExport ? (
@@ -552,6 +555,7 @@ function TasksPage({
           </SelectContent>
         </Select>
 
+        {offices.length > 0 && (
         <Select
           value={officeId}
           onValueChange={(value) => {
@@ -571,6 +575,7 @@ function TasksPage({
             ))}
           </SelectContent>
         </Select>
+        )}
 
         <SearchField
           value={userSearch}

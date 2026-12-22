@@ -58,10 +58,13 @@ function Breadcrumbs({ title }: { title: string }) {
 /** The top of every page: breadcrumbs, title, one line about the page, and its actions. */
 export function PageHeader({
   title,
+  scope,
   subtitle,
   action,
 }: {
   title: string
+  /** The department(s) the page is limited to, shown after the title. */
+  scope?: string
   subtitle?: string
   action?: ReactNode
 }) {
@@ -70,7 +73,7 @@ export function PageHeader({
       <Breadcrumbs title={title} />
       <div className="flex flex-wrap items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-3">
         <div className="min-w-0">
-          <h1 className="m-0 mb-1 text-2xl font-bold text-foreground [overflow-wrap:anywhere] max-[720px]:text-xl">{title}</h1>
+          <h1 className="m-0 mb-1 text-2xl font-bold text-foreground [overflow-wrap:anywhere] max-[720px]:text-xl">{title}{scope && <> لقسم {scope}</>}</h1>
           {subtitle ? <p className="m-0 text-sm text-muted max-[720px]:text-[13px]">{subtitle}</p> : null}
         </div>
         {action}

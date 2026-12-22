@@ -25,7 +25,6 @@ export interface PolicySummary extends Audience {
   updatedAt: string
   version: number
   title: string
-  titleAr: string | null
   effectiveDate: string | null
   authorName: string
   fileId: string | null
@@ -33,17 +32,14 @@ export interface PolicySummary extends Audience {
 }
 export interface Policy extends PolicySummary {
   content: PolicyText | null
-  contentAr: PolicyText | null
 }
 export interface PolicyVersion {
   id: string
   version: number
   title: string
-  titleAr: string | null
   fileId: string | null
   fileName: string | null
   content: PolicyText | null
-  contentAr: PolicyText | null
   changeNote: string | null
   authorName: string
   createdAt: string
@@ -52,9 +48,7 @@ export interface PolicyVersion {
 export interface PolicyInput {
   kind: 'written' | 'file'
   title: string
-  titleAr?: string | null
   content?: PolicyText
-  contentAr?: PolicyText | null
   fileId?: string
   departmentIds: number[]
   changeNote?: string | null
@@ -83,9 +77,7 @@ export interface PostInput {
 export interface PublicPolicy {
   kind: 'written' | 'file'
   title: string
-  titleAr: string | null
   content: PolicyText | null
-  contentAr: PolicyText | null
   fileId: string | null
   fileName: string | null
   effectiveDate: string | null
@@ -185,4 +177,4 @@ export const publicPostsUrl = (link: string) => `${window.location.origin}/p/pos
 
 export const audienceText = ({ forEveryone, departments }: Audience) =>
   forEveryone ? 'كل الموظفين' : departments.map(({ name }) => name).join('، ') || 'إدارة محذوفة'
-export const titleOf = ({ title, titleAr }: { title: string; titleAr: string | null }) => titleAr || title
+export const titleOf = ({ title }: { title: string }) => title

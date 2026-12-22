@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   KeyRound,
@@ -163,6 +164,8 @@ function EmployeesPage({
   managedDepartments: { id: number; name: string }[]
   onUnauthorized: () => void
 }) {
+  const departmentScope = useDepartmentScope('user.readAll')
+  const seesAllDepartments = useSeesAllDepartments()
   const queryClient = useQueryClient()
   const pagination = usePagination()
   const { page, limit, setPage } = pagination
@@ -372,6 +375,7 @@ function EmployeesPage({
     <PageShell>
       <PageHeader
         title="الموظفون"
+        scope={departmentScope}
         subtitle={canReadEveryone ? 'إدارة حسابات الموظفين والصلاحيات' : `موظفو ${managedDepartments.map((d) => d.name).join('، ')}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -440,7 +444,7 @@ function EmployeesPage({
           </Select>
         )}
 
-        {departments.length > 1 && (
+        {seesAllDepartments && departments.length > 1 && (
           <Select
             value={departmentFilter}
             onValueChange={(value) => {

@@ -244,7 +244,7 @@ export const createDepartmentSchema = z.object({
     .max(120, 'اسم الإدارة طويل جداً.')
     .refine((name) => !name.includes(','), 'اسم الإدارة لا يمكن أن يحتوي على فاصلة إنجليزية (,).'),
   parentId: z.number().int().positive().nullable().optional(),
-  adminUserId: z.number({ error: 'اختر مسؤول الإدارة.' }).int().positive('اختر مسؤول الإدارة.'),
+  adminUserIds: z.array(z.number().int().positive(), { error: 'اختر مسؤول الإدارة.' }).min(1, 'اختر مسؤولًا واحدًا على الأقل.').max(20, 'لا يمكن اختيار أكثر من 20 مسؤولًا.'),
 })
 
 export const updateDepartmentSchema = createDepartmentSchema.omit({ parentId: true }).partial()
@@ -473,9 +473,8 @@ export const departmentRecordSchema = z.object({
   name: z.string(),
   parentId: z.number().nullable(),
   parentName: z.string().nullable(),
-  admin: z
-    .object({ id: z.number(), fullName: z.string(), employeeCode: z.string(), isActive: z.boolean() })
-    .nullable(),
+  /** The first one is the department's manager in the account manager. */
+  admins: z.array(z.object({ id: z.number(), fullName: z.string(), employeeCode: z.string(), isActive: z.boolean() })),
   usersCount: z.number(),
 })
 

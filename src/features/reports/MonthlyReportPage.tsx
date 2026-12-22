@@ -1,3 +1,4 @@
+import { useDepartmentScope } from '@/lib/department-scope'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
@@ -354,6 +355,7 @@ function ReportBody({ report, lines }: { report: MonthlyReport; lines: string[] 
 /* ---------- page ---------- */
 
 function MonthlyReportPage({ token, onUnauthorized }: { token: string; onUnauthorized: () => void }) {
+  const departmentScope = useDepartmentScope('attendance.readAll')
   const today = useMemo(() => todayIsoDate(), [])
   // Employee + month live in the URL so other pages can deep-link (/reports?userId=17).
   const [searchParams, setSearchParams] = useSearchParams()
@@ -477,6 +479,7 @@ function MonthlyReportPage({ token, onUnauthorized }: { token: string; onUnautho
     <PageShell>
       <PageHeader
         title="التقرير الشهري"
+        scope={departmentScope}
         subtitle={`ملخص شهري لكل موظف · يُغلق الشهر يوم ${closeDay} (يمكن تغييره من الإعدادات)`}
         action={
           <ExportMenu

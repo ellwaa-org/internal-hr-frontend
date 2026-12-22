@@ -1,3 +1,4 @@
+import { useSeesAllDepartments } from '@/lib/department-scope'
 import { useDeferredValue, useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link2, Megaphone, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -28,6 +29,7 @@ export default function PostsPage({ token, permissions, onUnauthorized }: {
   permissions: string[]
   onUnauthorized: () => void
 }) {
+  const seesAllDepartments = useSeesAllDepartments()
   const queryClient = useQueryClient()
   const handleApiError = useApiError(onUnauthorized)
   const canPublish = hasPermission(permissions, 'post.publish')
@@ -123,8 +125,10 @@ export default function PostsPage({ token, permissions, onUnauthorized }: {
       />
       <FiltersBar>
         <SearchField value={search} maxLength={200} placeholder="بحث في القرارات أو باسم الكاتب..." onChange={(event) => filter(setSearch)(event.target.value)} />
-        <FilterSelect label="الإدارة" value={department} onChange={filter(setDepartment)}
-          options={[[ANY, 'كل الإدارات'], ['all', 'لكل الموظفين'], ...departments.map(({ id, name }): [string, string] => [String(id), name])]} />
+        {seesAllDepartments && (
+          <FilterSelect label="الإدارة" value={department} onChange={filter(setDepartment)}
+            options={[[ANY, 'كل الإدارات'], ['all', 'لكل الموظفين'], ...departments.map(({ id, name }): [string, string] => [String(id), name])]} />
+        )}
       </FiltersBar>
       {items.length === 0 ? (
         <ListState icon={<Megaphone aria-hidden />} cards={CARDS} loading={query.isPending} failed={query.isError} onRetry={() => void query.refetch()}

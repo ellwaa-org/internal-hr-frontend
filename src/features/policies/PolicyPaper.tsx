@@ -37,58 +37,39 @@ function printPaper(title: string) {
   window.setTimeout(() => window.print(), 100)
 }
 
-/** A written policy, read like a page of paper. Older ones may have an Arabic and an English text. */
+/** A written policy, read like a page of paper. Arabic and English lines each read in their own direction. */
 export function PolicyPaper({
   policy,
   load,
   meta = [],
   titleOnPage,
 }: {
-  policy: { title: string; titleAr: string | null; content: PolicyText | null; contentAr: PolicyText | null; effectiveDate?: string | null }
+  policy: { title: string; content: PolicyText | null; effectiveDate?: string | null }
   load: LoadPicture
   meta?: string[]
   /** The page header already shows the title, so the paper shows it only when printed. */
   titleOnPage?: boolean
 }) {
-  const bilingual = Boolean(policy.content && policy.contentAr)
-  const [language, setLanguage] = useState<'ar' | 'en'>('ar')
-  const english = bilingual && language === 'en'
-  const content = english ? policy.content : policy.contentAr ?? policy.content
-  const title = english ? policy.title : policy.titleAr || policy.title
+  const { content, title } = policy
   const details = [policy.effectiveDate ? `تاريخ السريان: ${formatDate(policy.effectiveDate)}` : '', ...meta].filter(Boolean)
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-col gap-3">
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {bilingual && (
-          <div role="group" aria-label="لغة السياسة" className="me-auto flex gap-1 rounded-xl border border-border bg-white p-1">
-            {(['ar', 'en'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={language === value}
-                className={cn('cursor-pointer rounded-lg px-4 py-1.5 text-sm font-semibold', language === value ? 'bg-neutral-900 text-white' : 'text-foreground hover:bg-hover')}
-                onClick={() => setLanguage(value)}
-              >
-                {value === 'ar' ? 'العربية' : 'English'}
-              </button>
-            ))}
-          </div>
-        )}
         <Button onClick={() => printPaper(title)}>
           <Printer />
           طباعة أو حفظ PDF
         </Button>
       </div>
-      <article data-policy-paper dir={english ? 'ltr' : 'rtl'} className="rounded-2xl border border-border bg-white px-12 py-11 max-[720px]:px-5 max-[720px]:py-7 print:border-0 print:p-0">
+      <article data-policy-paper dir="rtl" className="rounded-2xl border border-border bg-white px-12 py-11 max-[720px]:px-5 max-[720px]:py-7 print:border-0 print:p-0">
         <header className="mb-7 border-b border-border pb-6">
-          <h1 dir="auto" className={cn('m-0 text-[28px] font-bold leading-snug text-foreground [overflow-wrap:anywhere] max-[720px]:text-2xl', titleOnPage && !english && 'hidden print:block')}>{title}</h1>
+          <h1 dir="auto" className={cn('m-0 text-[28px] font-bold leading-snug text-foreground [overflow-wrap:anywhere] max-[720px]:text-2xl', titleOnPage && 'hidden print:block')}>{title}</h1>
           {details.length > 0 && (
-            <ul dir="rtl" className={cn('m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0 text-[13px] text-muted', titleOnPage && !english ? 'print:mt-3' : 'mt-3')}>
+            <ul dir="rtl" className={cn('m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0 text-[13px] text-muted', titleOnPage ? 'print:mt-3' : 'mt-3')}>
               {details.map((detail) => <li key={detail}>{detail}</li>)}
             </ul>
           )}
         </header>
-        {content && <PolicyContent key={language} content={content} load={load} dir={english ? 'ltr' : 'rtl'} />}
+        {content && <PolicyContent content={content} load={load} dir="rtl" />}
       </article>
     </div>
   )

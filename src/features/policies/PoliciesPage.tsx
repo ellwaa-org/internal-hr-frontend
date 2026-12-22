@@ -1,3 +1,4 @@
+import { useSeesAllDepartments } from '@/lib/department-scope'
 import { useDeferredValue, useEffect, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, EyeOff, FilePenLine, FileText, History, Image as ImageIcon, Link2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -85,6 +86,7 @@ export default function PoliciesPage({ token, permissions, onUnauthorized }: {
   permissions: string[]
   onUnauthorized: () => void
 }) {
+  const seesAllDepartments = useSeesAllDepartments()
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -204,8 +206,10 @@ export default function PoliciesPage({ token, permissions, onUnauthorized }: {
       />
       <FiltersBar>
         <SearchField value={search} maxLength={200} placeholder="بحث باسم السياسة..." onChange={(event) => filter(setSearch)(event.target.value)} />
-        <FilterSelect label="الإدارة" value={department} onChange={filter(setDepartment)}
-          options={[[ANY, 'كل الإدارات'], ['all', 'لكل الموظفين'], ...departments.map(({ id, name }): [string, string] => [String(id), name])]} />
+        {seesAllDepartments && (
+          <FilterSelect label="الإدارة" value={department} onChange={filter(setDepartment)}
+            options={[[ANY, 'كل الإدارات'], ['all', 'لكل الموظفين'], ...departments.map(({ id, name }): [string, string] => [String(id), name])]} />
+        )}
         <FilterSelect label="النوع" value={kind} onChange={filter(setKind)} options={[[ANY, 'كل الأنواع'], ...Object.entries(KINDS)]} />
         {canManage && <FilterSelect label="الحالة" value={status} onChange={filter(setStatus)} options={[[ANY, 'كل الحالات'], ...Object.entries(STATUSES)]} />}
       </FiltersBar>

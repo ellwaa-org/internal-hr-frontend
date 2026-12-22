@@ -120,7 +120,16 @@ export function SearchableSelect({
               ref={searchRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key !== 'Enter') return
+                // Enter picks the first match; it must never submit the form around the picker.
+                e.preventDefault()
+                if (filtered[0]) {
+                  onValueChange(filtered[0].value)
+                  close()
+                }
+              }}
               placeholder={searchPlaceholder}
               className="h-8 w-full border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-neutral-500"
               aria-autocomplete="list"
