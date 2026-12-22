@@ -695,6 +695,12 @@ function asUserRecord(raw: Record<string, unknown>): UserRecord {
     employeeCode: String(raw.employeeCode ?? raw.code ?? ''),
     deviceId: (raw.deviceId as string | null) ?? null,
     isActive: Boolean(raw.isActive ?? true),
+    hireDate: typeof raw.hireDate === 'string' ? raw.hireDate : null,
+    contractDate: typeof raw.contractDate === 'string' ? raw.contractDate : null,
+    contractMonths: typeof raw.contractMonths === 'number' ? raw.contractMonths : 12,
+    probationStatus: ['in_probation', 'passed', 'failed'].includes(raw.probationStatus as string)
+      ? (raw.probationStatus as 'in_probation' | 'passed' | 'failed')
+      : null,
     bio: raw.bio == null || raw.bio === '' ? null : String(raw.bio),
     departmentId:
       raw.departmentId === null || raw.departmentId === undefined
@@ -2325,4 +2331,35 @@ export type Unanswered = {
 export async function getUnanswered(token: string, month?: string): Promise<Unanswered> {
   const body = await request<{ data: Unanswered }>(`/reports/unanswered${toQuery({ month })}`, {}, token)
   return body.data
+}
+
+export type EmployeeAlert = {
+  id: number
+  kind: 'probation' | 'contract_soon' | 'contract_end'
+  dueDate: string
+  createdAt: string
+  closedAt: string | null
+  closeNote: string | null
+  closedByName: string | null
+  userId: number
+  fullName: string
+  employeeCode: string
+  hireDate: string | null
+  contractDate: string | null
+  contractMonths: number
+  probationStatus: 'in_probation' | 'passed' | 'failed' | null
+}
+
+/** 3-month and contract alerts: HR sees all, a department admin their own staff. */
+export async function getAlerts(token: string, state: 'open' | 'closed' = 'open'): Promise<EmployeeAlert[]> {
+  const body = await request<{ data: EmployeeAlert[] }>(`/alerts${toQuery({ state })}`, {}, token)
+  return body.data
+}
+
+export function closeAlert(
+  token: string,
+  id: number,
+  input: { note?: string; probationStatus?: 'passed' | 'failed'; contractDate?: string; contractMonths?: number },
+): Promise<unknown> {
+  return request(`/alerts/${id}/close`, { method: 'PATCH', body: JSON.stringify(input) }, token)
 }

@@ -57,6 +57,8 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { DateField } from '@/components/ui/date-field'
+import { addMonths } from '@/lib/datetime'
 import { loadAllPages, type ExportColumn } from '@/lib/export/document'
 import { ListExport } from '@/components/ui/export-menu'
 import { Pagination } from '@/components/ui/pagination'
@@ -1112,6 +1114,11 @@ function EmployeeFormDialog({
   const currentDepartmentIds = user?.departments?.map((d) => d.id) ?? []
   const currentAdminOf = user?.managedDepartments?.map((d) => d.id) ?? []
   const [adminOf, setAdminOfIds] = useState<number[]>(draft?.adminOf ?? currentAdminOf)
+  const [hireDate, setHireDate] = useState<string>(draft?.hireDate ?? user?.hireDate ?? '')
+  const [contractDate, setContractDate] = useState<string>(draft?.contractDate ?? user?.contractDate ?? '')
+  const [contractMonths, setContractMonths] = useState<string>(String(draft?.contractMonths ?? user?.contractMonths ?? 12))
+  const [probationStatus, setProbationStatus] = useState<string>(draft?.probationStatus ?? user?.probationStatus ?? '')
+  const contractEnds = contractDate && Number(contractMonths) > 0 ? addMonths(contractDate, Number(contractMonths)) : null
   const [departmentIds, setDepartmentIds] = useState<number[]>(draft?.departmentIds ?? currentDepartmentIds)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -1159,6 +1166,10 @@ function EmployeeFormDialog({
       departmentIds: departmentsUnchanged ? undefined : departmentIds,
       isActive,
       bio,
+      ...(hireDate !== (user?.hireDate ?? '') ? { hireDate: hireDate || null } : {}),
+      ...(contractDate !== (user?.contractDate ?? '') ? { contractDate: contractDate || null } : {}),
+      ...(contractMonths !== String(user?.contractMonths ?? 12) ? { contractMonths } : {}),
+      ...(probationStatus !== (user?.probationStatus ?? '') ? { probationStatus: probationStatus || null } : {}),
     })
     const adminOfUnchanged =
       adminOf.length === currentAdminOf.length && adminOf.every((id) => currentAdminOf.includes(id))
@@ -1292,6 +1303,41 @@ function EmployeeFormDialog({
             <span>الإدارات *</span>
             <DepartmentPicker departments={departments} value={departmentIds} onChange={setDepartmentIds} disabled={busy} />
           </div>
+
+          {mode === 'update' && (
+            <div className="col-span-full grid grid-cols-2 gap-3 rounded-xl border border-border bg-[#fcfcfc] p-3 max-[720px]:grid-cols-1">
+              <span className="col-span-full text-[13px] font-semibold text-foreground">التعاقد</span>
+              <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+                <span>تاريخ بداية العمل</span>
+                <DateField aria-label="تاريخ بداية العمل" value={hireDate} onChange={setHireDate} clearable />
+              </div>
+              <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+                <span>فترة الاختبار</span>
+                <select
+                  className="h-10 rounded-[10px] border border-border bg-white px-3 text-sm text-foreground"
+                  value={probationStatus}
+                  onChange={(e) => setProbationStatus(e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="">غير محدد</option>
+                  <option value="in_probation">تحت الاختبار</option>
+                  <option value="passed">اجتاز فترة الاختبار</option>
+                  <option value="failed">لم يجتز فترة الاختبار</option>
+                </select>
+              </label>
+              <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+                <span>تاريخ توقيع العقد</span>
+                <DateField aria-label="تاريخ توقيع العقد" value={contractDate} onChange={setContractDate} clearable />
+              </div>
+              <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+                <span>مدة العقد (بالأشهر)</span>
+                <Input type="number" min={1} max={120} value={contractMonths} onChange={(e) => setContractMonths(e.target.value)} disabled={busy} />
+              </label>
+              <p className="col-span-full m-0 text-xs text-muted">
+                {contractEnds ? `ينتهي العقد في ${contractEnds}. يصل تنبيه قبل الانتهاء بـ٣٠ يومًا ثم يوم الانتهاء.` : 'يصل تنبيه بعد ٣ أشهر من بداية العمل، وقبل انتهاء العقد.'}
+              </p>
+            </div>
+          )}
 
           {mode === 'update' && canSetAdmins && (
             <div className="col-span-full flex flex-col gap-1.5 text-[13px] text-muted">

@@ -131,6 +131,15 @@ export const updateUserSchema = z.object({
     .max(100, 'الاسم الكامل طويل جداً.')
     .optional(),
   bio: bioFieldSchema,
+  hireDate: z.string().nullable().optional(),
+  contractDate: z.string().nullable().optional(),
+  contractMonths: z.coerce
+    .number({ error: 'مدة العقد يجب أن تكون رقمًا.' })
+    .int('مدة العقد بالأشهر يجب أن تكون عددًا صحيحًا.')
+    .min(1, 'مدة العقد شهر واحد على الأقل.')
+    .max(120, 'مدة العقد 120 شهرًا على الأكثر.')
+    .optional(),
+  probationStatus: z.enum(['in_probation', 'passed', 'failed']).nullable().optional(),
 })
 
 export const changePasswordSchema = z
@@ -431,6 +440,10 @@ export const userRecordSchema = z.object({
   deviceId: z.string().nullable(),
   isActive: z.boolean(),
   bio: z.string().nullable().optional(),
+  hireDate: z.string().nullable().optional(),
+  contractDate: z.string().nullable().optional(),
+  contractMonths: z.number().optional(),
+  probationStatus: z.enum(['in_probation', 'passed', 'failed']).nullable().optional(),
   departmentId: z.number().nullable().optional(),
   department: departmentOptionSchema.nullable().optional(),
   /** Every department they belong to; `department` is the main one. */

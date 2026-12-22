@@ -7,6 +7,7 @@ import {
   ChevronUp,
   FileBarChart,
   Inbox,
+  BellRing,
   Loader2,
   LogOut,
   Megaphone,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { clearToken, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
+import { clearToken, getAlerts, getProfile, getUnanswered, logout, type Profile } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { isUnauthorizedError } from '@/lib/errors'
 import { DepartmentScope } from '@/lib/department-scope'
@@ -75,6 +76,7 @@ const PolicyPage = lazy(() => import('@/features/policies/PolicyPage'))
 const PolicyForm = lazy(() => import('@/features/policies/PolicyForm').then((module) => ({ default: module.PolicyForm })))
 const PostsPage = lazy(() => import('@/features/posts/PostsPage'))
 const UnansweredPage = lazy(() => import('@/features/unanswered/UnansweredPage'))
+const AlertsPage = lazy(() => import('@/features/alerts/AlertsPage'))
 
 const NAV_ICONS: Record<NavPage, typeof Users> = {
   employees: Users,
@@ -87,13 +89,14 @@ const NAV_ICONS: Record<NavPage, typeof Users> = {
   tasks: Briefcase,
   reports: FileBarChart,
   unanswered: Inbox,
+  alerts: BellRing,
   roles: ShieldCheck,
   auditLogs: ScrollText,
   settings: Settings,
 }
 
 const NAV_GROUPS: { label: string; pages: NavPage[] }[] = [
-  { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'leave', 'tasks', 'reports'] },
+  { label: 'المتابعة اليومية', pages: ['attendance', 'unanswered', 'alerts', 'leave', 'tasks', 'reports'] },
   { label: 'الشركة', pages: ['policies', 'posts'] },
   { label: 'الإدارة', pages: ['employees', 'departments', 'offices'] },
   { label: 'النظام', pages: ['auditLogs', 'settings'] },
@@ -239,6 +242,13 @@ function HomeShell({
     enabled: canAccessNavPage(profile, 'unanswered'),
     staleTime: 60_000,
   }).data?.total
+  const openAlerts = useQuery({
+    queryKey: ['alerts', 'open'],
+    queryFn: () => getAlerts(token, 'open'),
+    enabled: canAccessNavPage(profile, 'alerts'),
+    staleTime: 60_000,
+  }).data?.length
+  const counts: Partial<Record<NavPage, number | undefined>> = { unanswered: waiting, alerts: openAlerts }
   const location = useLocation()
   const fallbackPage = firstAllowedPage(profile)
   const page = navPageFromPath(location.pathname) ?? fallbackPage
@@ -280,8 +290,8 @@ function HomeShell({
                           <NavLink to={NAV_PATHS[item]}>
                             <Icon />
                             <SidebarLabel>{NAV_TITLES[item]}</SidebarLabel>
-                            {item === 'unanswered' && waiting ? (
-                              <span className="ms-auto rounded-full bg-warning-soft px-1.5 text-xs font-bold text-warning">{waiting}</span>
+                            {counts[item] ? (
+                              <span className="ms-auto rounded-full bg-warning-soft px-1.5 text-xs font-bold text-warning">{counts[item]}</span>
                             ) : null}
                           </NavLink>
                         </SidebarMenuButton>
@@ -478,6 +488,14 @@ function HomePage({ token, onSignOut }: { token: string; onSignOut: () => void }
             element={
               <RequirePermission profile={profile} page="tasks">
                 <TasksPage token={token} permissions={profile.permissions} onUnauthorized={handleSignOut} />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path={NAV_PATHS.alerts}
+            element={
+              <RequirePermission profile={profile} page="alerts">
+                <AlertsPage token={token} permissions={profile.permissions ?? []} onUnauthorized={handleSignOut} />
               </RequirePermission>
             }
           />

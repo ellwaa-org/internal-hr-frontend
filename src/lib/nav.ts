@@ -9,6 +9,7 @@ export const NAV_PAGES = [
   'tasks',
   'reports',
   'unanswered',
+  'alerts',
   'policies',
   'posts',
   'employees',
@@ -32,6 +33,7 @@ export const NAV_PATHS = {
   tasks: '/tasks',
   reports: '/reports',
   unanswered: '/unanswered',
+  alerts: '/alerts',
   roles: '/roles',
   auditLogs: '/audit-logs',
   settings: '/settings',
@@ -48,6 +50,7 @@ export const NAV_TITLES: Record<NavPage, string> = {
   tasks: 'المهام الخارجية',
   reports: 'التقرير الشهري',
   unanswered: 'بانتظار الرد',
+  alerts: 'التنبيهات',
   roles: 'الأدوار والصلاحيات',
   auditLogs: 'سجل التغييرات',
   settings: 'الإعدادات',
@@ -68,13 +71,14 @@ export const NAV_PERMISSIONS: Record<NavPage, readonly Permission[] | null> = {
   tasks: ['attendance.readAll'],
   reports: ['attendance.readAll'],
   unanswered: ['attendance.justificationManage'],
+  alerts: ['user.readAll'],
   roles: ['role.read', 'role.readAll', 'role.create', 'role.update', 'role.delete'],
   auditLogs: ['auditLog.read'],
   settings: null,
 }
 
 /** What a department admin opens without a company-wide permission; the API limits it to their staff. */
-const DEPARTMENT_ADMIN_PAGES: readonly NavPage[] = ['employees', 'attendance', 'leave', 'tasks', 'reports', 'unanswered']
+const DEPARTMENT_ADMIN_PAGES: readonly NavPage[] = ['employees', 'attendance', 'leave', 'tasks', 'reports', 'unanswered', 'alerts']
 
 /** All that someone without dashboard access sees; the API limits it to their own departments. */
 const EVERYONE_PAGES: readonly NavPage[] = ['policies', 'posts']

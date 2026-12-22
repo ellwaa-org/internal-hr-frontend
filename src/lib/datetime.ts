@@ -239,3 +239,12 @@ export function leaveDays(row: { startDate: string; endDate: string; days?: stri
 export function dayCount(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
 }
+
+/** `YYYY-MM-DD` plus whole months, like the database does (31 Jan + 1 month = 28/29 Feb). */
+export function addMonths(value: string, months: number): string {
+  const [y, m, d] = value.split('-').map(Number)
+  const first = new Date(Date.UTC(y, m - 1 + months, 1))
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+  first.setUTCDate(Math.min(d, last))
+  return first.toISOString().slice(0, 10)
+}
