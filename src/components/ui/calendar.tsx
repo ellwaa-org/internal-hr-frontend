@@ -69,9 +69,9 @@ export function Calendar({
         selected:
           '[&>button]:border-transparent [&>button]:bg-neutral-900 [&>button]:font-bold [&>button]:text-white [&>button]:hover:bg-black',
         range_start:
-          '[&>button]:border-transparent [&>button]:bg-neutral-900 [&>button]:font-bold [&>button]:text-white',
+          '[&>button]:border-transparent [&>button]:bg-neutral-900 [&>button]:font-bold [&>button]:text-white [&>button]:hover:bg-black',
         range_end:
-          '[&>button]:border-transparent [&>button]:bg-neutral-900 [&>button]:font-bold [&>button]:text-white',
+          '[&>button]:border-transparent [&>button]:bg-neutral-900 [&>button]:font-bold [&>button]:text-white [&>button]:hover:bg-black',
         range_middle: '[&>button]:rounded-none [&>button]:bg-neutral-100 [&>button]:text-foreground',
         today: '[&>button]:font-bold [&>button]:ring-1 [&>button]:ring-neutral-900/20',
         outside: 'opacity-40',

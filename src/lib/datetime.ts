@@ -229,3 +229,13 @@ export function fromDateTimeLocalInput(value: string): string | undefined {
   if (Number.isNaN(date.getTime())) return undefined
   return date.toISOString()
 }
+
+/** The days a leave request covers: its separate days, or every day of its period. */
+export function leaveDays(row: { startDate: string; endDate: string; days?: string[] | null }): string[] {
+  return row.days?.length ? row.days : eachDayIso(row.startDate, row.endDate)
+}
+
+/** Days from the first to the last day, both included. */
+export function dayCount(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+}

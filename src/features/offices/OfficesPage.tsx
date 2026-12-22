@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { EmployeeLink } from '@/components/ui/employee-link'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Loader2,
@@ -995,7 +996,9 @@ function OfficesPage({
                       memberUsers.map((user) => (
                         <div key={user.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-[#fafafa] px-3 py-2.5 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-2.5 [&_button]:max-[720px]:w-full">
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="font-semibold text-foreground">{user.fullName}</span>
+                            <EmployeeLink id={user.id} anyDepartment className="font-semibold text-foreground">
+                              {user.fullName}
+                            </EmployeeLink>
                             <span className="text-xs text-muted">
                               {user.employeeCode}
                               {user.role ? ` · ${roleLabel(user.role)}` : ''}

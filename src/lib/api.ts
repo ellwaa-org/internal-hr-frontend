@@ -409,10 +409,24 @@ export interface LeaveRequest {
   userId: number
   /** Only on the list of everyone's requests. */
   employeeName?: string
+  employeeCode?: string
   startDate: string
   endDate: string
+  /** Separate days; null or missing means every day from startDate to endDate. */
+  days?: string[] | null
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  /** pending → department_approved (waits for HR) → approved; rejected at either step. */
+  status: 'pending' | 'department_approved' | 'approved' | 'rejected'
+  /** First step: the department admin. */
+  departmentReviewedBy?: number | null
+  departmentReviewerName?: string | null
+  departmentNote?: string | null
+  departmentReviewedAt?: string | null
+  /** Final step: HR or a system admin. */
+  reviewedBy?: number | null
+  reviewerName?: string | null
+  reviewNote?: string | null
+  reviewedAt?: string | null
 }
 
 export async function listLeaveRequests(token: string, all = false): Promise<LeaveRequest[]> {
@@ -420,12 +434,12 @@ export async function listLeaveRequests(token: string, all = false): Promise<Lea
   return result.data
 }
 
-export async function createLeaveRequest(token: string, data: { startDate: string; endDate: string; reason: string; userId?: number; employeeCode?: string }) {
+export async function createLeaveRequest(token: string, data: { days: string[]; reason: string; userId?: number; employeeCode?: string }) {
   return request(data.userId || data.employeeCode ? '/leave-requests/on-behalf' : '/leave-requests', { method: 'POST', body: JSON.stringify(data) }, token)
 }
 
-export async function reviewLeaveRequest(token: string, id: number, status: 'approved' | 'rejected') {
-  return request(`/leave-requests/${id}/review`, { method: 'PATCH', body: JSON.stringify({ status }) }, token)
+export async function reviewLeaveRequest(token: string, id: number, status: 'approved' | 'rejected', note?: string) {
+  return request(`/leave-requests/${id}/review`, { method: 'PATCH', body: JSON.stringify({ status, note: note?.trim() || null }) }, token)
 }
 
 export interface LoginResponse {

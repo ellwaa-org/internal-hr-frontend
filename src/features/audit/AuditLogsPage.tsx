@@ -1,3 +1,4 @@
+import { EmployeeLink } from '@/components/ui/employee-link'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronLeft, Loader2, RefreshCw, RotateCcw, X } from 'lucide-react'
@@ -21,6 +22,7 @@ import { formatDate, formatDateTime12 } from '@/lib/datetime'
 import { usePagination } from '@/lib/use-pagination'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { DateRangeField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
 import { loadAllPages } from '@/lib/export/document'
 import { ListExport } from '@/components/ui/export-menu'
@@ -630,29 +632,17 @@ function AuditLogsPage({
             </div>
           )}
 
-          <label className="flex h-10 items-center gap-2 rounded-[10px] border border-border bg-white px-3 text-[13px] text-muted max-[720px]:w-full">
-            <span className="shrink-0">من</span>
-            <input
-              type="date"
-              className="min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none"
-              value={draft.startDate}
-              max={draft.endDate || undefined}
-              onChange={(e) => setDraftField('startDate', e.target.value)}
-              aria-label="من تاريخ"
-            />
-          </label>
-
-          <label className="flex h-10 items-center gap-2 rounded-[10px] border border-border bg-white px-3 text-[13px] text-muted max-[720px]:w-full">
-            <span className="shrink-0">إلى</span>
-            <input
-              type="date"
-              className="min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none"
-              value={draft.endDate}
-              min={draft.startDate || undefined}
-              onChange={(e) => setDraftField('endDate', e.target.value)}
-              aria-label="إلى تاريخ"
-            />
-          </label>
+          <DateRangeField
+            placeholder="كل التواريخ"
+            clearable
+            className="w-auto min-w-[260px] max-[720px]:w-full"
+            value={{ from: draft.startDate, to: draft.endDate }}
+            onChange={({ from, to }) => {
+              setDraftField('startDate', from)
+              setDraftField('endDate', to)
+            }}
+            aria-label="الفترة"
+          />
 
           <Select
             value={draft.sortOrder}
@@ -806,9 +796,13 @@ function AuditLogsPage({
                       </Td>
                       <Td>
                         <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="font-semibold text-foreground">
+                          <EmployeeLink
+                            id={log.actor?.type === 'user' ? log.actor.id : null}
+                            anyDepartment
+                            className="font-semibold text-foreground"
+                          >
                             {log.actor?.name ?? 'غير معروف'}
-                          </span>
+                          </EmployeeLink>
                           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                             {log.actor?.role ? <span>{roleLabel(log.actor.role)}</span> : null}
                             {log.actor && (

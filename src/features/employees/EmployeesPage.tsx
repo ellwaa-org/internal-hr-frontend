@@ -1,3 +1,4 @@
+import { EmployeeLink } from '@/components/ui/employee-link'
 import { useDepartmentScope, useSeesAllDepartments } from '@/lib/department-scope'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -566,7 +567,9 @@ function EmployeesPage({
                 <Tr key={user.id}>
                   <Td>
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-semibold text-foreground">{user.fullName}</span>
+                      <EmployeeLink id={user.id} className="font-semibold text-foreground">
+                        {user.fullName}
+                      </EmployeeLink>
                       {user.offices?.length ? (
                         <span className="text-xs text-muted">{officeNamesOf(user)}</span>
                       ) : null}

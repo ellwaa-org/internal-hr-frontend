@@ -1,3 +1,4 @@
+import { EmployeeLink } from '@/components/ui/employee-link'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react'
@@ -263,7 +264,9 @@ function DepartmentsPage({
                       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                         {dept.admins.map((admin) => (
                           <li key={admin.id}>
-                            {admin.fullName}
+                            <EmployeeLink id={admin.id} anyDepartment>
+                              {admin.fullName}
+                            </EmployeeLink>
                             {!admin.isActive && <span className="ms-2 text-xs text-red-700">حساب متوقف</span>}
                           </li>
                         ))}

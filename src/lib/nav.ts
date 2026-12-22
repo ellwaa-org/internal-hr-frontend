@@ -76,7 +76,7 @@ const DEPARTMENT_ADMIN_PAGES: readonly NavPage[] = ['employees', 'attendance', '
 const EVERYONE_PAGES: readonly NavPage[] = ['policies', 'posts']
 
 /** HR, system admins and anyone allowed to read every employee or every attendance. */
-function seesWholeCompany(user: NavUser): boolean {
+export function seesWholeCompany(user: NavUser): boolean {
   return user.role === 'HR' || user.role === 'ADMIN' || hasAnyPermission(user, 'user.readAll', 'attendance.readAll')
 }
 

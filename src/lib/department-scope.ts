@@ -5,6 +5,10 @@ export interface Scope {
   departments: string[]
   permissions: string[]
   role?: string
+  /** May open the monthly report (of their own staff, or of everyone). */
+  canOpenReports?: boolean
+  /** Sees every department, not only their own. */
+  seesEveryone?: boolean
 }
 
 /** Given by the dashboard shell around every page. */

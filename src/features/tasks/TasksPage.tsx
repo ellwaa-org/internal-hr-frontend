@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { EmployeeLink } from '@/components/ui/employee-link'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarRange,
@@ -47,6 +48,7 @@ import { ExcelExportDialog } from '@/components/ui/excel-export-dialog'
 import { Input } from '@/components/ui/input'
 import { loadAllPages, type ExportColumn } from '@/lib/export/document'
 import { ExportMenuItem, ListExport } from '@/components/ui/export-menu'
+import { DateField } from '@/components/ui/date-field'
 import { Pagination } from '@/components/ui/pagination'
 import {
   FiltersBar,
@@ -486,7 +488,9 @@ function TasksPage({
         scope={departmentScope}
         subtitle="متابعة مهام الموظفين خارج المكتب، مع إمكانية التعديل والإغلاق من الإدارة"
         action={
-          canExport ? (
+          // Everyone who can open this page can export what it shows; a department admin's list is already their own staff.
+          // The whole-office Excel for a date range needs the export permission.
+          (
             <ListExport
               title="كشف المهام الخارجية"
               subtitle={formatDate(from)}
@@ -504,15 +508,19 @@ function TasksPage({
               }}
               onError={handleApiError}
             >
-              <DropdownMenuSeparator />
-              <ExportMenuItem
-                icon={<CalendarRange />}
-                label="Excel لفترة محددة"
-                hint="كل البيانات التفصيلية بين تاريخين"
-                onSelect={() => setExportOpen(true)}
-              />
+              {canExport && (
+                <>
+                  <DropdownMenuSeparator />
+                  <ExportMenuItem
+                    icon={<CalendarRange />}
+                    label="Excel لفترة محددة"
+                    hint="كل البيانات التفصيلية بين تاريخين"
+                    onSelect={() => setExportOpen(true)}
+                  />
+                </>
+              )}
             </ListExport>
-          ) : undefined
+          )
         }
       />
 
@@ -637,9 +645,9 @@ function TasksPage({
                 <Tr key={`${row.recordId}-${row.id}`}>
                   <Td className="min-w-[168px] max-w-[240px]">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="block truncate font-semibold text-foreground" title={row.employeeName}>
+                      <EmployeeLink id={row.userId} className="block truncate font-semibold text-foreground" title={row.employeeName}>
                         {row.employeeName}
-                      </span>
+                      </EmployeeLink>
                       {row.officeName ? (
                         <span className="truncate text-xs text-muted" title={row.officeName}>
                           {row.officeName}
@@ -740,7 +748,7 @@ function TasksPage({
             ) : (
               <div className="flex flex-col gap-3">
                 <DetailRow label="الموظف">
-                  {detailDialog.data.employeeName}
+                  <EmployeeLink id={detailDialog.data.userId}>{detailDialog.data.employeeName}</EmployeeLink>
                   {detailDialog.data.employeeCode ? ` · ${detailDialog.data.employeeCode}` : ''}
                 </DetailRow>
                 <DetailRow label="المهمة">{detailDialog.data.taskName}</DetailRow>
@@ -981,10 +989,10 @@ function TaskEditForm({
           <Input value={taskName} onChange={(e) => setTaskName(e.target.value)} />
         </label>
 
-        <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+        <div className="flex flex-col gap-1.5 text-[13px] text-muted">
           <span>التاريخ</span>
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+          <DateField value={date} onChange={setDate} aria-label="التاريخ" />
+        </div>
 
         <div className="flex flex-col gap-1.5 text-[13px] text-muted">
           <span>المكتب</span>

@@ -1,3 +1,4 @@
+import { EmployeeLink } from '@/components/ui/employee-link'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ClipboardCheck, TriangleAlert } from 'lucide-react'
@@ -85,7 +86,9 @@ export function AbsenceStreakPanel({
           <tbody>
             {users.map((user) => (
               <Tr key={user.id} className="bg-white/60">
-                <Td className="font-semibold text-foreground">{user.fullName}</Td>
+                <Td className="font-semibold text-foreground">
+                  <EmployeeLink id={user.id}>{user.fullName}</EmployeeLink>
+                </Td>
                 <Td>
                   <code className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-foreground">
                     {user.employeeCode}

@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { EmployeeLink } from '@/components/ui/employee-link'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Check, ClipboardCheck, CalendarRange, FileBarChart, Loader2, RefreshCw, X } from 'lucide-react'
@@ -660,7 +661,9 @@ function AttendancePage({
         scope={departmentScope}
         subtitle="حضور وانصراف الموظفين لليوم المحدد — اضغط على أي رقم للتصفية"
         action={
-          canExport ? (
+          // Everyone who can open this page can export what it shows; a department admin's list is already their own staff.
+          // The whole-office Excel for a date range needs the export permission.
+          (
             <ListExport
               title="كشف الحضور والانصراف"
               subtitle={formatDate(from)}
@@ -682,15 +685,19 @@ function AttendancePage({
               }}
               onError={handleApiError}
             >
-              <DropdownMenuSeparator />
-              <ExportMenuItem
-                icon={<CalendarRange />}
-                label="Excel لفترة محددة"
-                hint="كل البيانات التفصيلية بين تاريخين"
-                onSelect={() => setExportOpen(true)}
-              />
+              {canExport && (
+                <>
+                  <DropdownMenuSeparator />
+                  <ExportMenuItem
+                    icon={<CalendarRange />}
+                    label="Excel لفترة محددة"
+                    hint="كل البيانات التفصيلية بين تاريخين"
+                    onSelect={() => setExportOpen(true)}
+                  />
+                </>
+              )}
             </ListExport>
-          ) : undefined
+          )
         }
       />
 
@@ -856,9 +863,9 @@ function AttendancePage({
                   <Tr key={row.key}>
                     <Td className="min-w-[200px] max-w-[280px]">
                       <div className="flex min-w-0 flex-col">
-                        <span className="truncate font-semibold text-foreground" title={row.employeeName}>
+                        <EmployeeLink id={row.userId} className="truncate font-semibold text-foreground" title={row.employeeName}>
                           {row.employeeName}
-                        </span>
+                        </EmployeeLink>
                         {meta ? (
                           <span className="truncate text-xs text-muted" title={meta}>
                             {meta}
