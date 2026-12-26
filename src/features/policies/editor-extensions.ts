@@ -17,7 +17,7 @@ const BlockDirection = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: ['paragraph', 'heading'],
+        types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem'],
         attributes: {
           dir: {
             default: null,

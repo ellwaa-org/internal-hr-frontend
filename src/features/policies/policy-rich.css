@@ -8,12 +8,16 @@
 .policy-rich h2 { font-size: 1.35rem; }
 .policy-rich h3 { font-size: 1.1rem; }
 .policy-rich p { margin: 0.6em 0; }
-.policy-rich :is(ul, ol) { margin: 0.6em 0; padding-inline-start: 1.5rem; }
+.policy-rich :is(ul, ol) { margin: 0.6em 0; padding-inline: 1.5rem; }
 .policy-rich ul { list-style: disc; }
 .policy-rich ol { list-style: decimal; }
-/* A list in one language reads in that language; in a mixed list each item puts its bullet on its own side. */
-.policy-rich :is(ul, ol):has(> li > :dir(ltr)):not(:has(> li > :dir(rtl))) { direction: ltr; }
-.policy-rich :is(ul, ol):has(> li > :dir(rtl)):has(> li > :dir(ltr)) > li:has(> :dir(ltr)) { direction: ltr; margin-left: 1.5rem; }
+/* List nodes carry dir=auto, so each marker follows its own item's language.
+ * Space on both sides also accommodates Arabic and English in the same list. */
+.policy-rich :is(ul, ol, li) { text-align: start; }
+/* dir=auto on a list item skips descendants with their own dir attribute.
+ * Use its leading paragraph's resolved direction for the marker as well. */
+.policy-rich li:has(> :first-child:dir(ltr)) { direction: ltr; }
+.policy-rich li:has(> :first-child:dir(rtl)) { direction: rtl; }
 .policy-rich li { margin: 0.25em 0; }
 /* Empty blocks start in the direction of the page. */
 .policy-rich [dir='auto']:is(:empty, :has(> br.ProseMirror-trailingBreak:only-child)) { direction: inherit; }
