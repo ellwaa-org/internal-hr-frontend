@@ -1,3 +1,5 @@
+import logo from '@/assets/logo.webp'
+import { COMPANY, COMPANY_DEPARTMENT } from '@/lib/export/document'
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -17,7 +19,7 @@ export function PerformanceDialog({ token, user }: { token: string; user: UserRe
     queryFn: () => getEmployeePerformance(token, user.id),
     staleTime: 0,
   })
-  const printReport = () => {
+  const printReport = async () => {
     if (!reportRef.current) return
     const frame = document.createElement('iframe')
     frame.title = 'طباعة تقرير الأداء'
@@ -36,7 +38,25 @@ export function PerformanceDialog({ token, user }: { token: string; user: UserRe
     heading.textContent = 'تقرير أداء ' + user.fullName
     const subtitle = doc.createElement('p')
     subtitle.textContent = 'كود الموظف: ' + user.employeeCode + ' · المصدر: نظام التذاكر'
-    doc.body.append(heading, subtitle, reportRef.current.cloneNode(true))
+    const brand = doc.createElement('header')
+    brand.style.cssText = 'display:flex;align-items:center;gap:10px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:20px;break-inside:avoid'
+    const image = doc.createElement('img')
+    image.src = logo
+    image.alt = 'شعار اللواء'
+    image.width = 40
+    image.height = 40
+    image.style.objectFit = 'contain'
+    const company = doc.createElement('strong')
+    company.textContent = COMPANY
+    const department = doc.createElement('div')
+    department.textContent = COMPANY_DEPARTMENT
+    department.style.cssText = 'font-size:11px;color:#6b7280'
+    const name = doc.createElement('div')
+    name.append(company, department)
+    brand.append(image, name)
+    doc.body.append(brand, heading, subtitle, reportRef.current.cloneNode(true))
+    await image.decode().catch(() => undefined)
+    await doc.fonts.ready
     printWindow.addEventListener('afterprint', () => frame.remove(), { once: true })
     printWindow.focus()
     printWindow.print()

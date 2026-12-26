@@ -1,5 +1,5 @@
-import logo from '@/assets/logo.webp'
-import { COMPANY, COMPANY_DEPARTMENT, isLandscape, pairInfo, type ExportDocument } from '@/lib/export/document'
+import { DocumentBrand } from '@/components/ui/document-brand'
+import { isLandscape, pairInfo, type ExportDocument } from '@/lib/export/document'
 import { cn } from '@/lib/utils'
 
 /** Paper version of a list, in the same design as the monthly report (`.print-doc` in styles/index.css). */
@@ -9,13 +9,7 @@ export function PrintableList({ doc }: { doc: ExportDocument }) {
   return (
     <div className={cn('print-doc', isLandscape(doc) && 'pd-landscape')}>
       <header className="pd-letterhead">
-        <div className="pd-brand">
-          <img src={logo} alt="" />
-          <div>
-            <div className="pd-company">{COMPANY}</div>
-            <div className="pd-dept">{COMPANY_DEPARTMENT}</div>
-          </div>
-        </div>
+        <DocumentBrand />
         <div className="pd-title">
           <h1>{doc.title}</h1>
           {doc.subtitle ? <div>{doc.subtitle}</div> : null}

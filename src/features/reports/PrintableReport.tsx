@@ -5,8 +5,7 @@
  * Styles live under `.print-doc` in styles/index.css. Points are omitted.
  */
 import type { MonthlyReport } from '@/lib/api'
-import { COMPANY, COMPANY_DEPARTMENT } from '@/lib/export/document'
-import logo from '@/assets/logo.webp'
+import { DocumentBrand } from '@/components/ui/document-brand'
 import { dayMonth, monthLabel } from '@/features/reports/report-format'
 import { DAILY_COLUMNS, REPORT_TITLE, reportFootnote, reportPeriod, reportSummaryRows, SIGNATURES } from '@/features/reports/report-document'
 
@@ -26,13 +25,7 @@ export function PrintableReport({
   return (
     <div className="print-doc">
       <header className="pd-letterhead">
-        <div className="pd-brand">
-          <img src={logo} alt="" />
-          <div>
-            <div className="pd-company">{COMPANY}</div>
-            <div className="pd-dept">{COMPANY_DEPARTMENT}</div>
-          </div>
-        </div>
+        <DocumentBrand />
         <div className="pd-title">
           <h1>{REPORT_TITLE}</h1>
           <div>{monthLabel(p.month)}</div>

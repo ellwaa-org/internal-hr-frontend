@@ -1,3 +1,4 @@
+import { DocumentBrand } from '@/components/ui/document-brand'
 import { useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
@@ -15,7 +16,7 @@ function PolicyContent({ content, load, dir }: { content: PolicyText; load: Load
 }
 
 /** Prints the paper as it is on screen; the browser's print window also saves it as PDF. */
-function printPaper(title: string) {
+async function printPaper(title: string) {
   const paper = document.querySelector('[data-policy-paper]')
   if (!paper) return
   const portal = document.createElement('div')
@@ -34,7 +35,9 @@ function printPaper(title: string) {
     },
     { once: true },
   )
-  window.setTimeout(() => window.print(), 100)
+  await Promise.all(Array.from(portal.querySelectorAll('img'), (image) => image.decode().catch(() => undefined)))
+  await document.fonts.ready
+  window.print()
 }
 
 /** A written policy, read like a page of paper. Arabic and English lines each read in their own direction. */
@@ -55,12 +58,13 @@ export function PolicyPaper({
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-col gap-3">
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button onClick={() => printPaper(title)}>
+        <Button onClick={() => void printPaper(title)}>
           <Printer />
           طباعة أو حفظ PDF
         </Button>
       </div>
       <article data-policy-paper dir="rtl" className="rounded-2xl border border-border bg-white px-12 py-11 max-[720px]:px-5 max-[720px]:py-7 print:border-0 print:p-0">
+        <div className="policy-letterhead"><DocumentBrand /></div>
         <header className="mb-7 border-b border-border pb-6">
           <h1 dir="auto" className={cn('m-0 text-[28px] font-bold leading-snug text-foreground [overflow-wrap:anywhere] max-[720px]:text-2xl', titleOnPage && 'hidden print:block')}>{title}</h1>
           {details.length > 0 && (
