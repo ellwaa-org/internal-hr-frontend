@@ -158,6 +158,7 @@ export function clearToken() {
   // The refresh token belongs to the same session — never leave it behind
   // when the access token is dropped (sign-out, terminal 401).
   localStorage.removeItem(REFRESH_TOKEN_KEY)
+  clearSsoTokens()
 }
 
 export function getRefreshToken(): string | null {
@@ -252,7 +253,7 @@ export function isTokenExpired(token: string, leewayMs = 30_000): boolean {
  */
 function pickFreshToken(passed?: string | null): string | null {
   let stale: string | null = null
-  for (const candidate of [passed, getToken(), readSsoTokens()?.accessToken]) {
+  for (const candidate of [getToken(), readSsoTokens()?.accessToken, passed]) {
     if (!candidate) continue
     if (!isTokenExpired(candidate)) return candidate
     stale ??= candidate
@@ -276,11 +277,13 @@ async function performRefresh(): Promise<string | null> {
     if (!res.ok) {
       // Definitive rejection — drop the stored refresh material so we stop
       // retrying a dead token. Network hiccups (5xx / TypeError) keep it.
+      if (currentRefreshToken() !== refreshToken) return getToken()
       if (res.status === 400 || res.status === 401) {
         clearRefreshToken()
         clearSsoTokens()
+        return null
       }
-      return null
+      throw new ApiError('تعذر تجديد الجلسة مؤقتًا. أعد المحاولة.', 503)
     }
     const body = (await res.json().catch(() => ({}))) as {
       accessToken?: string
@@ -288,15 +291,17 @@ async function performRefresh(): Promise<string | null> {
       data?: { accessToken?: string; refreshToken?: string }
     }
     const accessToken = body.accessToken ?? body.data?.accessToken
-    if (!accessToken) return null
+    if (!accessToken) throw new ApiError('تعذر تجديد الجلسة مؤقتًا. أعد المحاولة.', 503)
+    if (currentRefreshToken() !== refreshToken) return getToken()
     // The AM rotates refresh tokens — persist whichever it returned.
     const rotated = body.refreshToken ?? body.data?.refreshToken
     setToken(accessToken)
     if (rotated) setRefreshToken(rotated)
     updateSsoTokens({ accessToken, ...(rotated ? { refreshToken: rotated } : {}) })
     return accessToken
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError('تعذر تجديد الجلسة مؤقتًا. أعد المحاولة.', 503)
   }
 }
 
@@ -307,7 +312,15 @@ async function performRefresh(): Promise<string | null> {
  */
 export function refreshSession(): Promise<string | null> {
   if (!refreshInFlight) {
-    refreshInFlight = performRefresh().finally(() => {
+    const startingRefresh = currentRefreshToken()
+    const renew = () => currentRefreshToken() !== startingRefresh && getToken() && !isTokenExpired(getToken()!)
+      ? Promise.resolve(getToken())
+      : performRefresh()
+    // Refresh tokens rotate: serialize renewal across tabs sharing this session.
+    const pending = typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('hr-session-refresh', renew)
+      : renew()
+    refreshInFlight = pending.finally(() => {
       refreshInFlight = null
     })
   }
@@ -350,11 +363,8 @@ function notifyForbidden(status: number, message: string) {
   notify.error(new Error(message), 'لا تملك صلاحية تنفيذ هذا الإجراء.')
 }
 
-export async function request<T>(
-  path: string,
-  init: RequestInit = {},
-  token?: string | null,
-): Promise<T> {
+/** JSON and file requests must use the same renewal and retry path. */
+async function authenticatedFetch(path: string, init: RequestInit, token?: string | null): Promise<Response> {
   const buildHeaders = (accessToken?: string | null): Record<string, string> => {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -369,8 +379,9 @@ export async function request<T>(
   // Access token is expired (or about to within 30s) and a refresh token
   // exists: renew it silently before the call. Central (AM) sessions only —
   // local JWTs have no refresh token and keep the plain behavior.
-  let accessToken = pickFreshToken(token)
-  if (accessToken && isTokenExpired(accessToken) && currentRefreshToken()) {
+  const canRefresh = path !== '/auth/login' && path !== '/auth/refresh' && !path.startsWith('/auth/sso/')
+  let accessToken = canRefresh ? pickFreshToken(token) : token
+  if (canRefresh && accessToken && isTokenExpired(accessToken) && currentRefreshToken()) {
     const renewed = await refreshSession()
     if (renewed) accessToken = renewed
   }
@@ -380,12 +391,23 @@ export async function request<T>(
   // 401 with a refresh token on hand: one silent refresh, one retry — never
   // a loop. Without a refresh token the 401 falls through unchanged. The
   // login endpoint is exempt: its 401 means bad credentials, not expiry.
-  if (res.status === 401 && path !== '/auth/login' && currentRefreshToken()) {
-    const renewed = await refreshSession()
+  if (res.status === 401 && canRefresh && currentRefreshToken()) {
+    const latest = pickFreshToken(token)
+    const renewed = latest && latest !== accessToken && !isTokenExpired(latest) ? latest : await refreshSession()
     if (renewed) {
       res = await fetch(url, { ...init, headers: buildHeaders(renewed) })
     }
   }
+
+  return res
+}
+
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  token?: string | null,
+): Promise<T> {
+  const res = await authenticatedFetch(path, init, token)
 
   if (!res.ok) {
     let message = translateErrorMessage(`Request failed (${res.status})`, res.status)
@@ -1772,12 +1794,7 @@ export async function getUserAttendance(
 }
 
 async function fetchBinary(path: string, token: string): Promise<Response> {
-  const url = path.startsWith('http')
-    ? path
-    : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${pickFreshToken(token) ?? ''}` },
-  })
+  const res = await authenticatedFetch(path, {}, token)
 
   if (!res.ok) {
     let message = translateErrorMessage(`Request failed (${res.status})`, res.status)

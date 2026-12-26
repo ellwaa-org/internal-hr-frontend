@@ -17,19 +17,22 @@ function App() {
 
   // Silent token refresh keeps SSO sessions alive without a portal round-trip.
   useEffect(() => {
+    let active = true
     let timer: number | undefined
     const schedule = (ms: number) => {
+      if (!active) return
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
         void silentRefresh().then((next) => {
-          if (next) setToken(next)
-          schedule(REFRESH_FALLBACK_MS)
-        })
+          if (active && next) setToken(next)
+        }).catch(() => {
+          // An unavailable refresh service does not end a valid session.
+        }).finally(() => schedule(REFRESH_FALLBACK_MS))
       }, ms)
     }
     const tokens = getSsoTokens()
     if (tokens?.refreshToken) schedule(REFRESH_FALLBACK_MS)
-    return () => window.clearTimeout(timer)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [token])
 
   const handleLogin = useCallback((nextToken: string) => {
