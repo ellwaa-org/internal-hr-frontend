@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:session": "node --test tests/session.test.cjs"
+    "test:session": "node --test tests/session.test.cjs",
+    "test:notifications": "node --test tests/notification-read.test.cjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.2.6",

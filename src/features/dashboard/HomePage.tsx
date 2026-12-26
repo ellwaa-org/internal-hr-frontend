@@ -1,3 +1,4 @@
+import { waitingNotificationIds } from './notification-read'
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   BookText,
@@ -243,22 +244,23 @@ function HomeShell({
 }) {
   const { setOpenMobile } = useSidebar()
   // How many items wait for an answer, shown next to "بانتظار الرد".
-  const waiting = useQuery({
-    queryKey: ['unanswered', 'current'],
+  const unanswered = useQuery({
+    queryKey: ['unanswered', 'current', profile.id],
     queryFn: () => getUnanswered(token),
     enabled: canAccessNavPage(profile, 'unanswered'),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
-  }).data?.total
+  }).data
+  const waiting = unanswered?.total
   const openAlerts = useQuery({
-    queryKey: ['alerts', 'open'],
+    queryKey: ['alerts', 'open', profile.id],
     queryFn: () => getAlerts(token, 'open'),
     enabled: canAccessNavPage(profile, 'alerts'),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   }).data
   const complaintsWaiting = useQuery({
-    queryKey: ['complaints-waiting'],
+    queryKey: ['complaints-waiting', profile.id],
     queryFn: () => complaintsWaitingCount(token),
     enabled: canAccessNavPage(profile, 'complaints'),
     staleTime: 60_000,
@@ -339,6 +341,8 @@ function HomeShell({
         <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-white px-5 max-md:gap-2 max-md:px-3">
           <SidebarTrigger />
           <NotificationBell
+            userId={profile.id}
+            waitingIds={canAccessNavPage(profile, 'unanswered') ? waitingNotificationIds(unanswered) : []}
             alerts={openAlerts}
             waiting={canAccessNavPage(profile, 'unanswered') ? (waiting ?? 0) : undefined}
             complaints={complaintsWaiting}
