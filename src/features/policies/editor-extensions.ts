@@ -1,4 +1,6 @@
 import { Extension } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import Image from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
@@ -17,7 +19,7 @@ const BlockDirection = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem'],
+        types: ['paragraph', 'heading'],
         attributes: {
           dir: {
             default: null,
@@ -27,6 +29,32 @@ const BlockDirection = Extension.create({
         },
       },
     ]
+  },
+})
+
+/** Resolve markers from each item's first paragraph, independently of the page language.
+ * Explicit DOM attributes survive print cloning and CSS production transforms.
+ */
+const ListDirection = Extension.create({
+  name: 'policyListDirection',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        decorations(state) {
+          const decorations: Decoration[] = []
+          state.doc.descendants((node, position) => {
+            if (node.type.name !== 'listItem') return
+            const paragraph = node.firstChild
+            const explicit = paragraph?.attrs.dir ?? node.attrs.dir
+            const letter = paragraph?.textContent.match(/\p{Letter}/u)?.[0]
+            const direction = explicit === 'ltr' || explicit === 'rtl' ? explicit
+              : letter && /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(letter) ? 'rtl' : 'ltr'
+            decorations.push(Decoration.node(position, position + node.nodeSize, { dir: direction }))
+          })
+          return DecorationSet.create(state.doc, decorations)
+        },
+      },
+    })]
   },
 })
 
@@ -89,6 +117,7 @@ function pictures(load: LoadPicture) {
 export const policyExtensions = (load: LoadPicture) => [
   StarterKit.configure({ link: { openOnClick: false, protocols: ['https'], defaultProtocol: 'https' } }),
   BlockDirection,
+  ListDirection,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TableKit,
   pictures(load).configure({ allowBase64: false }),

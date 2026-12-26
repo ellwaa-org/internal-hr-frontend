@@ -11,13 +11,10 @@
 .policy-rich :is(ul, ol) { margin: 0.6em 0; padding-inline: 1.5rem; }
 .policy-rich ul { list-style: disc; }
 .policy-rich ol { list-style: decimal; }
-/* List nodes carry dir=auto, so each marker follows its own item's language.
- * Space on both sides also accommodates Arabic and English in the same list. */
+/* The editor puts an explicit direction on each item, including print clones. */
 .policy-rich :is(ul, ol, li) { text-align: start; }
-/* dir=auto on a list item skips descendants with their own dir attribute.
- * Use its leading paragraph's resolved direction for the marker as well. */
-.policy-rich li:has(> :first-child:dir(ltr)) { direction: ltr; }
-.policy-rich li:has(> :first-child:dir(rtl)) { direction: rtl; }
+.policy-rich li[dir='ltr'] { direction: ltr; }
+.policy-rich li[dir='rtl'] { direction: rtl; }
 .policy-rich li { margin: 0.25em 0; }
 /* Empty blocks start in the direction of the page. */
 .policy-rich [dir='auto']:is(:empty, :has(> br.ProseMirror-trailingBreak:only-child)) { direction: inherit; }
